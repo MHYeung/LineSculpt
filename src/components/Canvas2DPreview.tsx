@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
+import { Redo2, RotateCcw, Undo2, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import type {
@@ -20,6 +20,10 @@ interface Canvas2DPreviewProps {
   onTogglePickMode: () => void;
   onPickSubjectPoint?: (normPt: Point2D) => void;
   onRemovePickIndex?: (index: number) => void;
+  canUndoPicks: boolean;
+  canRedoPicks: boolean;
+  onUndoPicks: () => void;
+  onRedoPicks: () => void;
   polylineSet: PolylineSet | null;
   dimensions: DimensionSettings;
   artworkColor: string;
@@ -35,6 +39,10 @@ export function Canvas2DPreview({
   onTogglePickMode,
   onPickSubjectPoint,
   onRemovePickIndex,
+  canUndoPicks,
+  canRedoPicks,
+  onUndoPicks,
+  onRedoPicks,
   polylineSet,
   dimensions,
   artworkColor,
@@ -408,11 +416,40 @@ export function Canvas2DPreview({
         {isProcessing && <span className="text-[#392d37]">· Tracing</span>}
       </div>
 
-      {/* Explicit Pick-subject mode toggle at top-right */}
+      {/* Pick history and pick-mode toggle at top-right */}
       <div
         onPointerDown={(e) => e.stopPropagation()}
-        className="absolute top-2.5 right-4 flex items-center gap-2 text-[11px]"
+        className="absolute top-2.5 right-4 flex items-center gap-1.5 text-[11px]"
       >
+        <button
+          type="button"
+          aria-label="Undo pick"
+          title="Undo pick"
+          disabled={!canUndoPicks}
+          onClick={onUndoPicks}
+          className={`rounded-sm p-1 transition-colors ${
+            canUndoPicks
+              ? "cursor-pointer text-[#392d37] hover:bg-[#e0e4d5]"
+              : "cursor-not-allowed text-[#c5cabb]"
+          }`}
+        >
+          <Undo2 className="size-3.5" />
+        </button>
+        <button
+          type="button"
+          aria-label="Redo pick"
+          title="Redo pick"
+          disabled={!canRedoPicks}
+          onClick={onRedoPicks}
+          className={`rounded-sm p-1 transition-colors ${
+            canRedoPicks
+              ? "cursor-pointer text-[#392d37] hover:bg-[#e0e4d5]"
+              : "cursor-not-allowed text-[#c5cabb]"
+          }`}
+        >
+          <Redo2 className="size-3.5" />
+        </button>
+        <span className="mx-0.5 h-3 w-px bg-[#c5cabb]" />
         <button
           type="button"
           onClick={onTogglePickMode}

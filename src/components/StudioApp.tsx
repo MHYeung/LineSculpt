@@ -27,6 +27,15 @@ import {
   segmentSubjectAtPoint,
   segmentSubjects,
 } from "@/lib/image/subjectSegmenter";
+import {
+  appendPick,
+  clearPicks,
+  emptyPickHistory,
+  redoPicks,
+  removePickAt,
+  undoPicks,
+  type PickHistory,
+} from "@/lib/pickHistory";
 import { PipelineClient } from "@/lib/pipelineClient";
 import { SAMPLE_ARTWORKS, sampleToDataUrl } from "@/lib/samples";
 import {
@@ -130,7 +139,10 @@ export function StudioApp() {
   const [sourceBuffer, setSourceBuffer] = useState<SourceBuffer | null>(null);
   const [subjectBundle, setSubjectBundle] =
     useState<SubjectSegmentationBundle | null>(null);
-  const [userPicks, setUserPicks] = useState<UserSubjectPick[]>([]);
+  const [pickHistory, setPickHistory] = useState<PickHistory<UserSubjectPick>>(
+    () => emptyPickHistory()
+  );
+  const userPicks = pickHistory.present;
   const [pickMode, setPickMode] = useState<boolean>(false);
   const [isSegmenting, setIsSegmenting] = useState<boolean>(false);
   const [isPickingSubject, setIsPickingSubject] = useState<boolean>(false);
@@ -272,7 +284,7 @@ export function StudioApp() {
           );
           setLoadError(null);
           setSubjectBundle(null);
-          setUserPicks([]);
+          setPickHistory(emptyPickHistory());
           setPickMode(false);
           setSourceCanvas(canvas);
           setSourceBuffer(buffer);
@@ -320,6 +332,18 @@ export function StudioApp() {
     [loadFromUrl]
   );
 
+  const handleUndoPicks = useCallback(() => {
+    setPickHistory((history) => undoPicks(history));
+  }, []);
+
+  const handleRedoPicks = useCallback(() => {
+    setPickHistory((history) => redoPicks(history));
+  }, []);
+
+  const handleClearPicks = useCallback(() => {
+    setPickHistory((history) => clearPicks(history));
+  }, []);
+
   const handlePickSubjectPoint = useCallback(
     (normPt: Point2D) => {
       if (!sourceCanvas) return;
@@ -330,7 +354,9 @@ export function StudioApp() {
         .then((mask) => {
           if (pickSeqRef.current !== seq) return;
           if (mask && mask.detected) {
-            setUserPicks((prev) => [...prev, { point: normPt, mask }]);
+            setPickHistory((history) =>
+              appendPick(history, { point: normPt, mask })
+            );
           }
         })
         .catch(() => {
@@ -346,8 +372,34 @@ export function StudioApp() {
   );
 
   const handleRemovePickIndex = useCallback((index: number) => {
-    setUserPicks((prev) => prev.filter((_, i) => i !== index));
+    setPickHistory((history) => removePickAt(history, index));
   }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      const meta = event.metaKey || event.ctrlKey;
+      if (!meta || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key === "z" && !event.shiftKey) {
+        event.preventDefault();
+        handleUndoPicks();
+      } else if (key === "y" || (key === "z" && event.shiftKey)) {
+        event.preventDefault();
+        handleRedoPicks();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handleUndoPicks, handleRedoPicks]);
 
   // Stage 0: Cached local multi-subject segmentation (human + pets + faces) per loaded image
   useEffect(() => {
@@ -653,7 +705,7 @@ export function StudioApp() {
                   onTogglePickMode={() => setPickMode((v) => !v)}
                   detectedLabels={subjectBundle?.detectedLabels ?? []}
                   userPickCount={userPicks.length}
-                  onClearPicks={() => setUserPicks([])}
+                  onClearPicks={handleClearPicks}
                 />
               </TabsContent>
 
@@ -721,6 +773,10 @@ export function StudioApp() {
                   onTogglePickMode={() => setPickMode((v) => !v)}
                   onPickSubjectPoint={handlePickSubjectPoint}
                   onRemovePickIndex={handleRemovePickIndex}
+                  canUndoPicks={pickHistory.past.length > 0}
+                  canRedoPicks={pickHistory.future.length > 0}
+                  onUndoPicks={handleUndoPicks}
+                  onRedoPicks={handleRedoPicks}
                   polylineSet={polylineSet}
                   dimensions={dimensions}
                   artworkColor={colors.artworkColor}
