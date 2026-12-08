@@ -2,11 +2,12 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Font as OpenTypeFont } from "opentype.js";
 import type { MultiPolygon, Ring } from "polygon-clipping";
-import type {
-  BaseSettings,
-  DimensionSettings,
-  PartKey,
-  PrintabilityWarning,
+import {
+  autoPlateFootprint,
+  type BaseSettings,
+  type DimensionSettings,
+  type PartKey,
+  type PrintabilityWarning,
 } from "@/types/studio";
 import { getMultiPolygonBounds } from "@/lib/geometry/strokePolygons";
 import { buildEmbossedTextGeometry } from "@/lib/geometry/textGeometry";
@@ -674,11 +675,36 @@ export function buildModelParts(params: {
       });
     }
 
-    const tagBandMm = hasNameTag
-      ? Math.max(12, Math.min(18, effectiveHeightMm * 0.13))
-      : 0;
-    const tagLedgeCenterZ =
-      effectiveHeightMm / 2 + base.plateMarginMm * 0.45 + tagBandMm * 0.5;
+    const fitted = autoPlateFootprint({
+      artWidthMm: effectiveWidthMm,
+      artHeightMm: effectiveHeightMm,
+      plateMarginMm: base.plateMarginMm,
+      plateShape: base.plateShape,
+      hasNameTag,
+    });
+    const tagBandMm = fitted.tagBandMm;
+    const widthCustom = base.plateWidthMm != null;
+    const depthCustom =
+      base.plateShape !== "circle" && base.plateDepthMm != null;
+    const pw = base.plateWidthMm ?? fitted.widthMm;
+    const ph =
+      base.plateShape === "circle" ? pw : (base.plateDepthMm ?? fitted.depthMm);
+    const frontBandMm = depthCustom ? 0 : tagBandMm;
+    const tagLedgeCenterZ = depthCustom
+      ? ph / 2 - Math.min(ph * 0.18, Math.max(7, tagBandMm * 0.55 || 8))
+      : effectiveHeightMm / 2 + base.plateMarginMm * 0.45 + tagBandMm * 0.5;
+
+    if (
+      base.plateShape !== "contour-fitted" &&
+      (widthCustom || depthCustom) &&
+      (pw + 0.5 < effectiveWidthMm || ph + 0.5 < effectiveHeightMm)
+    ) {
+      warnings.push({
+        level: "info",
+        code: "plate-smaller-than-art",
+        message: `Plate ${pw.toFixed(1)} × ${ph.toFixed(1)} mm is smaller than the artwork ${effectiveWidthMm.toFixed(1)} × ${effectiveHeightMm.toFixed(1)} mm, so the polyline extends past the plate.`,
+      });
+    }
 
     let evaApplied = false;
     let plateGeom: THREE.BufferGeometry;
@@ -708,10 +734,7 @@ export function buildModelParts(params: {
       plateGeom = extrudeShapes(plateShapes, plateH, 16);
       plateGeom.rotateX(-Math.PI / 2);
     } else if (base.plateShape === "circle") {
-      const radius =
-        Math.hypot(effectiveWidthMm / 2, effectiveHeightMm / 2) +
-        base.plateMarginMm * 0.65 +
-        (hasNameTag ? 5 : 0);
+      const radius = pw / 2;
       const res = buildHardwareRectOrCircleBase({
         shapeKind: "circle",
         width: radius * 2,
@@ -727,10 +750,8 @@ export function buildModelParts(params: {
       evaApplied = res.evaApplied;
       plateMaxWidthForTag = radius * 1.1;
     } else {
-      const pw = effectiveWidthMm + base.plateMarginMm * 2;
-      const ph = effectiveHeightMm + base.plateMarginMm * 2 + tagBandMm;
-      // Shift center downward in 2D (-Y -> +Z front) by tagBandMm/2 to expand only the front ledge
-      const cy = -tagBandMm / 2;
+      // Shift center downward in 2D (-Y -> +Z front) by the auto front band so only that ledge grows
+      const cy = -frontBandMm / 2;
       const res = buildHardwareRectOrCircleBase({
         shapeKind:
           base.plateShape === "rectangle" ? "rectangle" : "rounded-rect",
@@ -747,7 +768,7 @@ export function buildModelParts(params: {
       });
       plateGeom = res.geometry;
       evaApplied = res.evaApplied;
-      plateMaxWidthForTag = pw - base.plateMarginMm * 2;
+      plateMaxWidthForTag = Math.max(20, pw - 16);
     }
 
     if (base.evaPadsEnabled && !evaApplied && base.plateShape !== "contour-fitted") {

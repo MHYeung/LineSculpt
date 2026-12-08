@@ -15,9 +15,12 @@ import { Separator } from "@/components/ui/separator";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import {
+  MAX_PLATE_MM,
   MAX_SCALE_PERCENT,
+  MIN_PLATE_MM,
   MIN_SCALE_PERCENT,
   SNAP_FIT_MODES,
+  autoPlateFootprint,
   clampScalePercent,
   type BaseSettings,
   type BaseType,
@@ -34,6 +37,8 @@ interface GeometryBasePanelProps {
   onScaleChange: (nextScalePercent: number) => void;
   onDimensionsChange: (next: DimensionSettings) => void;
   onBaseChange: (next: BaseSettings) => void;
+  onResetPlateSize: () => void;
+  onResetStandSize: () => void;
 }
 
 function ParamSlider({
@@ -75,6 +80,86 @@ function ParamSlider({
   );
 }
 
+function MmAdjust({
+  label,
+  value,
+  min,
+  max,
+  step,
+  onValue,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  onValue: (n: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const shown = value.toFixed(1);
+
+  const commit = () => {
+    if (draft === null) return;
+    const trimmed = draft.trim();
+    if (trimmed !== "") {
+      const parsed = Number(trimmed);
+      if (Number.isFinite(parsed)) {
+        const clamped = Math.max(min, Math.min(max, parsed));
+        onValue(Math.round(clamped * 10) / 10);
+      }
+    }
+    setDraft(null);
+  };
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <Label className="font-normal text-[#392d37]">{label}</Label>
+        <div className="relative w-[4.75rem] shrink-0">
+          <Input
+            aria-label={label}
+            type="text"
+            inputMode="decimal"
+            value={draft ?? shown}
+            onFocus={(e) => {
+              setDraft(shown);
+              e.currentTarget.select();
+            }}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                commit();
+                e.currentTarget.blur();
+              } else if (e.key === "Escape") {
+                setDraft(null);
+                e.currentTarget.blur();
+              }
+            }}
+            className="h-7 rounded-md border-[#c5cabb] bg-[#e8ecdd] pr-6 text-right font-mono text-[11px] text-[#392d37]"
+          />
+          <span className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 font-mono text-[10px] text-[#6f6870]">
+            mm
+          </span>
+        </div>
+      </div>
+      <Slider
+        min={min}
+        max={max}
+        step={step}
+        value={[Math.max(min, Math.min(max, value))]}
+        onValueChange={(v) => {
+          const next = Array.isArray(v) ? v[0] : v;
+          if (typeof next === "number") {
+            setDraft(null);
+            onValue(next);
+          }
+        }}
+      />
+    </div>
+  );
+}
+
 const PLATE_SHAPE_LABELS: Record<PlateShape, string> = {
   "rounded-rect": "Rounded rectangle",
   rectangle: "Sharp rectangle",
@@ -93,6 +178,8 @@ export function GeometryBasePanel({
   onScaleChange,
   onDimensionsChange,
   onBaseChange,
+  onResetPlateSize,
+  onResetStandSize,
 }: GeometryBasePanelProps) {
   const [scaleDraft, setScaleDraft] = useState<string | null>(null);
 
@@ -110,6 +197,28 @@ export function GeometryBasePanel({
 
   const showCornerRadius =
     base.baseType === "standing-base" || base.plateShape === "rounded-rect";
+  const artWidthMm =
+    dimensions.widthMm +
+    (dimensions.includeFrame ? dimensions.frameWidthMm * 2 : 0);
+  const artHeightMm =
+    dimensions.heightMm +
+    (dimensions.includeFrame ? dimensions.frameWidthMm * 2 : 0);
+  const fittedPlate = autoPlateFootprint({
+    artWidthMm,
+    artHeightMm,
+    plateMarginMm: base.plateMarginMm,
+    plateShape: base.plateShape,
+    hasNameTag: base.nameTagText.trim().length > 0,
+  });
+  const plateWidthMm = base.plateWidthMm ?? fittedPlate.widthMm;
+  const plateDepthMm =
+    base.plateShape === "circle"
+      ? plateWidthMm
+      : (base.plateDepthMm ?? fittedPlate.depthMm);
+  const plateSizeCustom =
+    base.plateWidthMm != null ||
+    (base.plateShape !== "circle" && base.plateDepthMm != null) ||
+    (base.plateShape === "contour-fitted" && base.plateMarginCustom);
 
   return (
     <div className="space-y-6">
@@ -204,8 +313,8 @@ export function GeometryBasePanel({
         </div>
 
         <p className="text-[11px] text-[#6f6870]">
-          Aspect ratio locked to source image; scales polyline and base
-          together.
+          Artwork aspect stays locked to the image. Plate width and depth are
+          set on their own and stay put when scale changes.
         </p>
       </div>
 
@@ -316,6 +425,82 @@ export function GeometryBasePanel({
               </Select>
             </div>
 
+            {base.plateShape === "contour-fitted" ? (
+              <MmAdjust
+                label="Border"
+                value={base.plateMarginMm}
+                min={2}
+                max={30}
+                step={0.5}
+                onValue={(plateMarginMm) =>
+                  onBaseChange({
+                    ...base,
+                    plateMarginMm,
+                    plateMarginCustom: true,
+                  })
+                }
+              />
+            ) : base.plateShape === "circle" ? (
+              <MmAdjust
+                label="Diameter"
+                value={plateWidthMm}
+                min={MIN_PLATE_MM}
+                max={MAX_PLATE_MM}
+                step={1}
+                onValue={(diameterMm) =>
+                  onBaseChange({
+                    ...base,
+                    plateWidthMm: diameterMm,
+                    plateDepthMm: diameterMm,
+                  })
+                }
+              />
+            ) : (
+              <div className="grid grid-cols-2 gap-3">
+                <MmAdjust
+                  label="Width"
+                  value={plateWidthMm}
+                  min={MIN_PLATE_MM}
+                  max={MAX_PLATE_MM}
+                  step={1}
+                  onValue={(nextWidth) =>
+                    onBaseChange({ ...base, plateWidthMm: nextWidth })
+                  }
+                />
+                <MmAdjust
+                  label="Depth"
+                  value={plateDepthMm}
+                  min={MIN_PLATE_MM}
+                  max={MAX_PLATE_MM}
+                  step={1}
+                  onValue={(nextDepth) =>
+                    onBaseChange({ ...base, plateDepthMm: nextDepth })
+                  }
+                />
+              </div>
+            )}
+
+            {plateSizeCustom && (
+              <button
+                type="button"
+                onClick={onResetPlateSize}
+                className="cursor-pointer border-b border-transparent text-[11px] text-[#6f6870] hover:border-[#392d37] hover:text-[#392d37]"
+              >
+                Match artwork
+              </button>
+            )}
+            {base.plateShape !== "contour-fitted" &&
+              (base.plateShape === "circle"
+                ? plateWidthMm + 0.5 <
+                  Math.hypot(artWidthMm, artHeightMm)
+                : plateWidthMm + 0.5 < artWidthMm ||
+                  plateDepthMm + 0.5 < artHeightMm) && (
+                <p className="text-[11px] text-[#392d37]">
+                  This plate is smaller than the artwork, so the polyline
+                  extends past the edge.
+                </p>
+              )}
+
             <ParamSlider
               label="Plate thickness"
               value={base.plateThicknessMm}
@@ -358,6 +543,56 @@ export function GeometryBasePanel({
                 </SelectContent>
               </Select>
             </div>
+
+            <div className="space-y-3">
+              <MmAdjust
+                label="Width"
+                value={base.standWidthMm}
+                min={50}
+                max={MAX_PLATE_MM}
+                step={1}
+                onValue={(standWidthMm) =>
+                  onBaseChange({ ...base, standWidthMm, standSizeCustom: true })
+                }
+              />
+              <MmAdjust
+                label="Depth"
+                value={base.standDepthMm}
+                min={24}
+                max={140}
+                step={1}
+                onValue={(standDepthMm) =>
+                  onBaseChange({ ...base, standDepthMm, standSizeCustom: true })
+                }
+              />
+              <MmAdjust
+                label="Height"
+                value={base.standHeightMm}
+                min={10}
+                max={40}
+                step={0.5}
+                onValue={(standHeightMm) =>
+                  onBaseChange({
+                    ...base,
+                    standHeightMm,
+                    standSizeCustom: true,
+                  })
+                }
+              />
+            </div>
+            <p className="text-[11px] text-[#6f6870]">
+              Pedestal footprint. A size smaller than the polyline is raised
+              just enough for the artwork to seat.
+            </p>
+            {base.standSizeCustom && (
+              <button
+                type="button"
+                onClick={onResetStandSize}
+                className="cursor-pointer border-b border-transparent text-[11px] text-[#6f6870] hover:border-[#392d37] hover:text-[#392d37]"
+              >
+                Match artwork
+              </button>
+            )}
 
             {base.standingAttachment === "slotted-separate" && (
               <div className="space-y-2">

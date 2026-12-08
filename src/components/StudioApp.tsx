@@ -244,11 +244,19 @@ export function StudioApp() {
       }));
       setBase((prev) => ({
         ...prev,
-        plateMarginMm: scaled.plateMarginMm,
+        plateMarginMm: prev.plateMarginCustom
+          ? prev.plateMarginMm
+          : scaled.plateMarginMm,
         cornerRadiusMm: scaled.cornerRadiusMm,
-        standWidthMm: scaled.standWidthMm,
-        standDepthMm: scaled.standDepthMm,
-        standHeightMm: scaled.standHeightMm,
+        standWidthMm: prev.standSizeCustom
+          ? prev.standWidthMm
+          : scaled.standWidthMm,
+        standDepthMm: prev.standSizeCustom
+          ? prev.standDepthMm
+          : scaled.standDepthMm,
+        standHeightMm: prev.standSizeCustom
+          ? prev.standHeightMm
+          : scaled.standHeightMm,
         slotDepthMm: scaled.slotDepthMm,
       }));
     },
@@ -267,6 +275,30 @@ export function StudioApp() {
     },
     [sourceBuffer, applyScaleAndAspectRatio]
   );
+
+  const handleResetPlateSize = useCallback(() => {
+    const ratio = sourceBuffer?.aspectRatio ?? 1;
+    const scaled = computeScaledDimensions(dimensions.scalePercent, ratio);
+    setBase((prev) => ({
+      ...prev,
+      plateWidthMm: null,
+      plateDepthMm: null,
+      plateMarginCustom: false,
+      plateMarginMm: scaled.plateMarginMm,
+    }));
+  }, [sourceBuffer, dimensions.scalePercent]);
+
+  const handleResetStandSize = useCallback(() => {
+    const ratio = sourceBuffer?.aspectRatio ?? 1;
+    const scaled = computeScaledDimensions(dimensions.scalePercent, ratio);
+    setBase((prev) => ({
+      ...prev,
+      standSizeCustom: false,
+      standWidthMm: scaled.standWidthMm,
+      standDepthMm: scaled.standDepthMm,
+      standHeightMm: scaled.standHeightMm,
+    }));
+  }, [sourceBuffer, dimensions.scalePercent]);
 
   const loadFromUrl = useCallback(
     (
@@ -290,6 +322,13 @@ export function StudioApp() {
           setSourceBuffer(buffer);
           setActiveSampleId(sampleId);
           setImageName(label);
+          setBase((prev) => ({
+            ...prev,
+            plateWidthMm: null,
+            plateDepthMm: null,
+            plateMarginCustom: false,
+            standSizeCustom: false,
+          }));
           applyScaleAndAspectRatio(scalePercentRef.current, buffer.aspectRatio);
         } catch (err) {
           setLoadError(
@@ -717,6 +756,8 @@ export function StudioApp() {
                   onScaleChange={handleScaleChange}
                   onDimensionsChange={setDimensions}
                   onBaseChange={setBase}
+                  onResetPlateSize={handleResetPlateSize}
+                  onResetStandSize={handleResetStandSize}
                 />
               </TabsContent>
 

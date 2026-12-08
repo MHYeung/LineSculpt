@@ -71,8 +71,16 @@ export interface BaseSettings {
   plateShape: PlateShape;
   plateThicknessMm: number;
   plateMarginMm: number;
+  /** When set, the backing plate uses this width instead of artwork + border. */
+  plateWidthMm: number | null;
+  /** When set, the backing plate uses this depth instead of artwork + border. */
+  plateDepthMm: number | null;
+  /** Keep plateMarginMm when Scale % changes (contour border). */
+  plateMarginCustom: boolean;
   cornerRadiusMm: number;
   standingAttachment: StandingAttachment;
+  /** Keep pedestal width, depth, and height when Scale % changes. */
+  standSizeCustom: boolean;
   standWidthMm: number;
   standDepthMm: number;
   standHeightMm: number;
@@ -165,6 +173,14 @@ export interface ModelStats {
 export const MIN_SCALE_PERCENT = 25;
 export const MAX_SCALE_PERCENT = 230;
 export const BASE_LONGEST_EDGE_MM = 120;
+export const MIN_PLATE_MM = 40;
+export const MAX_PLATE_MM = 360;
+
+export function clampPlateMm(value: number): number {
+  if (!Number.isFinite(value)) return MIN_PLATE_MM;
+  const clamped = Math.max(MIN_PLATE_MM, Math.min(MAX_PLATE_MM, value));
+  return Math.round(clamped * 10) / 10;
+}
 
 function round1(n: number): number {
   return Math.round(n * 10) / 10;
@@ -222,6 +238,31 @@ export function computeScaledDimensions(
   };
 }
 
+/** Automatic flat-plate footprint before a user override. Width is X, depth is Z. */
+export function autoPlateFootprint(params: {
+  artWidthMm: number;
+  artHeightMm: number;
+  plateMarginMm: number;
+  plateShape: PlateShape;
+  hasNameTag: boolean;
+}): { widthMm: number; depthMm: number; tagBandMm: number } {
+  const tagBandMm = params.hasNameTag
+    ? Math.max(12, Math.min(18, params.artHeightMm * 0.13))
+    : 0;
+  if (params.plateShape === "circle") {
+    const diameter =
+      Math.hypot(params.artWidthMm / 2, params.artHeightMm / 2) * 2 +
+      params.plateMarginMm * 1.3 +
+      (params.hasNameTag ? 10 : 0);
+    return { widthMm: diameter, depthMm: diameter, tagBandMm };
+  }
+  return {
+    widthMm: params.artWidthMm + params.plateMarginMm * 2,
+    depthMm: params.artHeightMm + params.plateMarginMm * 2 + tagBandMm,
+    tagBandMm,
+  };
+}
+
 export const OUTLINE_PRESETS: Record<
   OutlinePreset,
   { label: string; detail: number; smoothness: number }
@@ -257,8 +298,12 @@ export const DEFAULT_BASE_SETTINGS: BaseSettings = {
   plateShape: "rounded-rect",
   plateThicknessMm: 3.0,
   plateMarginMm: 8,
+  plateWidthMm: null,
+  plateDepthMm: null,
+  plateMarginCustom: false,
   cornerRadiusMm: 8,
   standingAttachment: "slotted-separate",
+  standSizeCustom: false,
   standWidthMm: 134,
   standDepthMm: 44,
   standHeightMm: 16,

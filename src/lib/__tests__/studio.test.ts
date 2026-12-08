@@ -30,6 +30,7 @@ import {
   DEFAULT_DIMENSION_SETTINGS,
   DEFAULT_OUTLINE_SETTINGS,
   OUTLINE_PRESETS,
+  autoPlateFootprint,
   computeScaledDimensions,
   type FaceFeatureRegion,
   type PolylineSet,
@@ -238,6 +239,50 @@ describe("Adaptive Polyline Extractor & Presets", () => {
 
     const sClamped = computeScaledDimensions(999, 1);
     expect(sClamped.scalePercent).toBe(230);
+  });
+
+  it("lets a flat plate use an explicit width and depth", () => {
+    const fitted = autoPlateFootprint({
+      artWidthMm: 120,
+      artHeightMm: 90,
+      plateMarginMm: 8,
+      plateShape: "rounded-rect",
+      hasNameTag: false,
+    });
+    expect(fitted.widthMm).toBe(136);
+    expect(fitted.depthMm).toBe(106);
+
+    const data = createSyntheticTestImage(96, 96);
+    const extracted = extractPolylinesFromImage(
+      { width: 96, height: 96, data },
+      DEFAULT_OUTLINE_SETTINGS
+    );
+    const artPolygons = buildUnionedStrokePolygons(extracted, 120, 90, 1.8);
+    const custom = buildModelParts({
+      artPolygons,
+      contourPlatePolygons: null,
+      dimensions: {
+        ...DEFAULT_DIMENSION_SETTINGS,
+        widthMm: 120,
+        heightMm: 90,
+      },
+      base: {
+        ...DEFAULT_BASE_SETTINGS,
+        baseType: "flat-plate",
+        plateShape: "rounded-rect",
+        plateWidthMm: 200,
+        plateDepthMm: 150,
+        evaPadsEnabled: false,
+        nameTagText: "",
+      },
+    });
+    const basePart = custom.parts.find((part) => part.key === "base");
+    expect(basePart).toBeDefined();
+    basePart!.geometry.computeBoundingBox();
+    const box = basePart!.geometry.boundingBox!;
+    expect(box.max.x - box.min.x).toBeCloseTo(200, 1);
+    expect(box.max.z - box.min.z).toBeCloseTo(150, 1);
+    for (const part of custom.parts) part.geometry.dispose();
   });
 
   it("simplifies collinear points using RDP", () => {
