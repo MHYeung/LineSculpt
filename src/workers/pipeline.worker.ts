@@ -6,9 +6,9 @@ import {
 } from "@/lib/geometry/strokePolygons";
 import type { MultiPolygon } from "polygon-clipping";
 import type {
-  HumanMaskData,
   OutlineSettings,
   PolylineSet,
+  SubjectMaskData,
 } from "@/types/studio";
 
 export type WorkerRequest =
@@ -19,7 +19,7 @@ export type WorkerRequest =
       height: number;
       data: Uint8ClampedArray;
       settings: OutlineSettings;
-      humanMask: HumanMaskData | null;
+      subjectMask: SubjectMaskData | null;
       widthMm: number;
       heightMm: number;
       strokeWidthMm: number;
@@ -60,7 +60,7 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
       const extracted = extractPolylinesFromImage(
         { width: msg.width, height: msg.height, data: msg.data },
         msg.settings,
-        msg.humanMask
+        msg.subjectMask
       );
       const polylineSet = msg.settings.connectIslands
         ? connectPolylines(

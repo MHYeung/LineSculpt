@@ -1,9 +1,10 @@
+import { resampleFloatMask } from "@/lib/image/subjectMask";
 import type {
-  HumanMaskData,
   OutlineSettings,
   Point2D,
   PolylinePath,
   PolylineSet,
+  SubjectMaskData,
 } from "@/types/studio";
 
 export interface ImageBufferInput {
@@ -124,44 +125,20 @@ export function gaussianBlur(
 }
 
 /**
- * Resample a HumanMaskData confidence buffer onto target width x height via bilinear interpolation.
+ * Resample a SubjectMaskData confidence buffer onto target width x height via bilinear interpolation.
  */
 export function resampleMask(
-  maskData: HumanMaskData,
+  maskData: SubjectMaskData,
   targetWidth: number,
   targetHeight: number
 ): Float32Array {
-  if (maskData.width === targetWidth && maskData.height === targetHeight) {
-    return new Float32Array(maskData.mask);
-  }
-  const out = new Float32Array(targetWidth * targetHeight);
-  const sw = maskData.width;
-  const sh = maskData.height;
-  const src = maskData.mask;
-
-  for (let y = 0; y < targetHeight; y++) {
-    const sy = (y / Math.max(1, targetHeight - 1)) * (sh - 1);
-    const y0 = Math.floor(sy);
-    const y1 = Math.min(sh - 1, y0 + 1);
-    const fy = sy - y0;
-
-    for (let x = 0; x < targetWidth; x++) {
-      const sx = (x / Math.max(1, targetWidth - 1)) * (sw - 1);
-      const x0 = Math.floor(sx);
-      const x1 = Math.min(sw - 1, x0 + 1);
-      const fx = sx - x0;
-
-      const v00 = src[y0 * sw + x0];
-      const v10 = src[y0 * sw + x1];
-      const v01 = src[y1 * sw + x0];
-      const v11 = src[y1 * sw + x1];
-
-      const top = v00 + (v10 - v00) * fx;
-      const bot = v01 + (v11 - v01) * fx;
-      out[y * targetWidth + x] = top + (bot - top) * fy;
-    }
-  }
-  return out;
+  return resampleFloatMask(
+    maskData.mask,
+    maskData.width,
+    maskData.height,
+    targetWidth,
+    targetHeight
+  );
 }
 
 /**
@@ -767,27 +744,26 @@ function pathPixelLength(path: PolylinePath): number {
 }
 
 /**
- * Full human-aware, adaptive polyline extraction from RGBA ImageData
+ * Full subject-aware, adaptive polyline extraction from RGBA ImageData
  * into normalized [0..1] coordinates.
  */
 export function extractPolylinesFromImage(
   image: ImageBufferInput,
   settings: OutlineSettings,
-  humanMask?: HumanMaskData | null
+  subjectMask?: SubjectMaskData | null
 ): PolylineSet {
   const { width, height, data } = image;
   const params = resolveExtractionParams(settings);
   const rawGray = rgbaToGrayscale(data, width, height, settings.invert);
   const blurred = gaussianBlur(rawGray, width, height, params.blurRadius);
 
-  const useHumanIsolation =
-    Boolean(settings.focusHumanBody && humanMask && humanMask.personDetected);
+  const useSubjectIsolation = Boolean(subjectMask && subjectMask.detected);
 
   let rawPaths: PolylinePath[] = [];
 
-  if (useHumanIsolation && humanMask) {
-    // 1. Smooth confidence field and trace unbroken human silhouette via Marching Squares
-    const resampled = resampleMask(humanMask, width, height);
+  if (useSubjectIsolation && subjectMask) {
+    // 1. Smooth confidence field and trace unbroken subject silhouettes via Marching Squares
+    const resampled = resampleMask(subjectMask, width, height);
     const smoothedMask = gaussianBlur(resampled, width, height, 1.5);
     const bodyContours = traceMarchingSquaresContour(
       smoothedMask,
@@ -796,7 +772,7 @@ export function extractPolylinesFromImage(
       0.5
     );
 
-    // 2. Trace interior features strictly inside the eroded body mask (avoid double-tracing border)
+    // 2. Trace interior features strictly inside the eroded subject mask (avoid double-tracing border)
     const erodedMask = erodeBinaryMask(smoothedMask, width, height, 0.5, 3);
     const detailEdgeMap =
       settings.detail > 6
@@ -813,7 +789,7 @@ export function extractPolylinesFromImage(
 
     rawPaths = [...bodyContours, ...interiorPaths];
   } else {
-    // Auto-fallback for landscapes, logos, objects, or when human isolation is turned off
+    // Auto-fallback for landscapes, logos, objects, or Full Image mode
     const edgeMap = detectAdaptiveCannyEdges(
       blurred,
       width,
@@ -833,7 +809,7 @@ export function extractPolylinesFromImage(
 
   for (const rawPath of rawPaths) {
     if (rawPath.points.length < 2) continue;
-    // Keep body contours unless tiny speck
+    // Keep subject contours unless tiny speck
     const minReq = rawPath.role === "body-contour" ? Math.max(8, minLen) : minLen;
     if (pathPixelLength(rawPath) < minReq) continue;
 
@@ -862,8 +838,9 @@ export function extractPolylinesFromImage(
     aspectRatio: width / Math.max(1, height),
     totalVertices,
     pathCount: normalizedPaths.length,
-    personDetected: Boolean(humanMask?.personDetected),
-    humanCoverage: humanMask?.coverage ?? 0,
+    subjectDetected: Boolean(subjectMask?.detected),
+    subjectLabels: subjectMask?.detected ? subjectMask.labels : [],
+    subjectCoverage: subjectMask?.coverage ?? 0,
     bridgeCount: 0,
   };
 }
