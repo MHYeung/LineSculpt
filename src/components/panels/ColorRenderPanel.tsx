@@ -146,6 +146,14 @@ export function ColorRenderPanel({
               onSelect={(frameColor) => onChange({ ...colors, frameColor })}
             />
           )}
+
+          {base.nameTagText.trim().length > 0 && (
+            <PartColorRow
+              label="Name Tag"
+              value={colors.nametagColor}
+              onSelect={(nametagColor) => onChange({ ...colors, nametagColor })}
+            />
+          )}
         </div>
       </div>
 

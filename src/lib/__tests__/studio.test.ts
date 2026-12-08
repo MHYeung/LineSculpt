@@ -1,5 +1,9 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { strFromU8, unzipSync } from "fflate";
+import { parseNameTagFontBuffer } from "@/lib/geometry/textGeometry";
+import { preparePartsForSlicer, disposeSlicerParts } from "@/lib/export/printTransform";
 import {
   extractPolylinesFromImage,
   resolveExtractionParams,
@@ -230,7 +234,7 @@ describe("Adaptive Polyline Extractor & Presets", () => {
     expect(s150.plateMarginMm).toBeGreaterThan(s100.plateMarginMm);
     expect(s150.standWidthMm).toBeGreaterThan(s100.standWidthMm);
     expect(s150.standHeightMm).toBeGreaterThan(s100.standHeightMm);
-    expect(s150.slotClearanceMm).toBe(0.2);
+    expect(s150.slotDepthMm).toBeGreaterThan(s100.slotDepthMm);
 
     const sClamped = computeScaledDimensions(999, 1);
     expect(sClamped.scalePercent).toBe(230);
@@ -496,6 +500,115 @@ describe("MST Island Bridging & Geometry Builder", () => {
     for (const p of flatModel.parts) p.geometry.dispose();
     for (const p of standingModel.parts) p.geometry.dispose();
     for (const p of hollowStanding.parts) p.geometry.dispose();
+  });
+
+  it("carves 4 EVA pad pockets, rounds/chamfers corners, and embeds raised 3D name tag with snap-fit", () => {
+    expect(DEFAULT_DIMENSION_SETTINGS.extrusionDepthMm).toBe(5.0);
+    expect(DEFAULT_BASE_SETTINGS.plateThicknessMm).toBe(3.0);
+    expect(DEFAULT_BASE_SETTINGS.standHeightMm).toBe(16);
+    expect(DEFAULT_BASE_SETTINGS.slotDepthMm).toBe(9);
+    expect(DEFAULT_BASE_SETTINGS.slotClearanceMm).toBe(0.1);
+
+    const data = createSyntheticTestImage(96, 96);
+    const extracted = extractPolylinesFromImage(
+      { width: 96, height: 96, data },
+      DEFAULT_OUTLINE_SETTINGS
+    );
+    const connected = connectPolylines(extracted, 120, 120, 1.8);
+    const artPolygons = buildUnionedStrokePolygons(connected, 120, 120, 1.8);
+
+    const fontBuf = readFileSync(
+      resolve(process.cwd(), "public/fonts/Inter-Bold.ttf")
+    );
+    const font = parseNameTagFontBuffer(
+      fontBuf.buffer.slice(fontBuf.byteOffset, fontBuf.byteOffset + fontBuf.byteLength)
+    );
+
+    const flatWithEva = buildModelParts({
+      artPolygons,
+      contourPlatePolygons: null,
+      dimensions: DEFAULT_DIMENSION_SETTINGS,
+      base: {
+        ...DEFAULT_BASE_SETTINGS,
+        baseType: "flat-plate",
+        evaPadsEnabled: true,
+        evaPadDiameterMm: 10,
+      },
+    });
+    const flatNoEva = buildModelParts({
+      artPolygons,
+      contourPlatePolygons: null,
+      dimensions: DEFAULT_DIMENSION_SETTINGS,
+      base: {
+        ...DEFAULT_BASE_SETTINGS,
+        baseType: "flat-plate",
+        evaPadsEnabled: false,
+      },
+    });
+    const statsEva = computeModelStats(flatWithEva);
+    const statsNoEva = computeModelStats(flatNoEva);
+    expect(statsEva.parts.base!.volumeCm3).toBeLessThan(
+      statsNoEva.parts.base!.volumeCm3
+    );
+    const basePartEva = flatWithEva.parts.find((p) => p.key === "base")!;
+    basePartEva.geometry.computeBoundingBox();
+    expect(basePartEva.geometry.boundingBox!.min.y).toBeCloseTo(0, 3);
+
+    // Upright stand with Name Tag + Snap-fit rail
+    const standWithTag = buildModelParts({
+      artPolygons,
+      contourPlatePolygons: null,
+      dimensions: DEFAULT_DIMENSION_SETTINGS,
+      base: {
+        ...DEFAULT_BASE_SETTINGS,
+        baseType: "standing-base",
+        standingAttachment: "slotted-separate",
+        nameTagText: "HK 2026",
+      },
+      nameTagFont: font,
+    });
+    expect(standWithTag.parts.map((p) => p.key)).toEqual([
+      "artwork",
+      "base",
+      "nametag",
+    ]);
+
+    const slicerParts = preparePartsForSlicer(
+      standWithTag.parts,
+      {
+        ...DEFAULT_BASE_SETTINGS,
+        baseType: "standing-base",
+        standingAttachment: "slotted-separate",
+        nameTagText: "HK 2026",
+      },
+      true
+    );
+    const slicedBase = slicerParts.find((p) => p.key === "base")!;
+    const slicedTag = slicerParts.find((p) => p.key === "nametag")!;
+    slicedBase.geometry.computeBoundingBox();
+    slicedTag.geometry.computeBoundingBox();
+    expect(slicedBase.geometry.boundingBox!.min.z).toBeCloseTo(0, 2);
+    // Embossed name tag sits flush on top of pedestal (Z = 16mm)
+    expect(slicedTag.geometry.boundingBox!.min.z).toBeCloseTo(16, 1);
+
+    const threeMf = exportThreeMf({
+      parts: standWithTag.parts,
+      baseSettings: {
+        ...DEFAULT_BASE_SETTINGS,
+        baseType: "standing-base",
+        nameTagText: "HK 2026",
+      },
+      colors: { ...DEFAULT_COLOR_SETTINGS, nametagColor: "#112233" },
+      layFlatForPrinting: true,
+    });
+    const xml = strFromU8(unzipSync(threeMf)["3D/3dmodel.model"]);
+    expect(xml).toContain('name="Name Tag"');
+    expect(xml).toContain("#112233FF");
+
+    disposeSlicerParts(slicerParts);
+    for (const p of flatWithEva.parts) p.geometry.dispose();
+    for (const p of flatNoEva.parts) p.geometry.dispose();
+    for (const p of standWithTag.parts) p.geometry.dispose();
   });
 });
 

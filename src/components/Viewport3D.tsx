@@ -26,6 +26,8 @@ function getPartColor(key: PartKey, colors: ColorSettings): string {
       return colors.frameColor;
     case "base":
       return colors.baseColor;
+    case "nametag":
+      return colors.nametagColor;
   }
 }
 
@@ -130,7 +132,8 @@ export function Viewport3D({
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.07;
-    controls.maxPolarAngle = Math.PI * 0.495;
+    // Allow tilting slightly below Y=0 to inspect underside EVA pad pockets
+    controls.maxPolarAngle = Math.PI * 0.88;
     controls.minDistance = 20;
     controls.maxDistance = 900;
 

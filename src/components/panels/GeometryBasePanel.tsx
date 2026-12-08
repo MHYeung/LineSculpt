@@ -17,11 +17,13 @@ import { Switch } from "@/components/ui/switch";
 import {
   MAX_SCALE_PERCENT,
   MIN_SCALE_PERCENT,
+  SNAP_FIT_MODES,
   clampScalePercent,
   type BaseSettings,
   type BaseType,
   type DimensionSettings,
   type PlateShape,
+  type SnapFitMode,
   type StandingAttachment,
 } from "@/types/studio";
 
@@ -92,7 +94,6 @@ export function GeometryBasePanel({
   onDimensionsChange,
   onBaseChange,
 }: GeometryBasePanelProps) {
-  // Draft buffer prevents mid-typing snap-back when clearing or entering multi-digit numbers
   const [scaleDraft, setScaleDraft] = useState<string | null>(null);
 
   const commitScaleDraft = () => {
@@ -106,6 +107,9 @@ export function GeometryBasePanel({
     }
     setScaleDraft(null);
   };
+
+  const showCornerRadius =
+    base.baseType === "standing-base" || base.plateShape === "rounded-rect";
 
   return (
     <div className="space-y-6">
@@ -227,7 +231,7 @@ export function GeometryBasePanel({
         <ParamSlider
           label="Extrusion thickness"
           value={dimensions.extrusionDepthMm}
-          min={1.0}
+          min={2.0}
           max={20.0}
           step={0.2}
           onValue={(extrusionDepthMm) =>
@@ -258,7 +262,7 @@ export function GeometryBasePanel({
 
       <Separator className="bg-[#c5cabb]/75" />
 
-      {/* Minimal Base / Stand */}
+      {/* Base & Stand Hardware */}
       <div className="space-y-4">
         <span className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#6f6870]">
           Base &amp; Stand
@@ -315,21 +319,16 @@ export function GeometryBasePanel({
             <ParamSlider
               label="Plate thickness"
               value={base.plateThicknessMm}
-              min={1.2}
+              min={base.evaPadsEnabled ? 2.2 : 1.2}
               max={10}
               step={0.2}
               onValue={(plateThicknessMm) =>
                 onBaseChange({ ...base, plateThicknessMm })
               }
             />
-
-            <p className="text-[11px] leading-relaxed text-[#6f6870]">
-              Plate margin ({base.plateMarginMm.toFixed(1)} mm) scales
-              proportionally with artwork.
-            </p>
           </div>
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-4">
             <div className="space-y-1.5">
               <Label className="text-xs font-normal text-[#6f6870]">
                 Attachment
@@ -360,13 +359,150 @@ export function GeometryBasePanel({
               </Select>
             </div>
 
-            <p className="text-[11px] leading-relaxed text-[#6f6870]">
-              Hollow open-air upright print — pedestal ({base.standWidthMm.toFixed(0)}{" "}
-              × {base.standDepthMm.toFixed(0)} × {base.standHeightMm.toFixed(0)}{" "}
-              mm) scales proportionally with artwork.
-            </p>
+            {base.standingAttachment === "slotted-separate" && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-[#392d37]">Snap-fit clearance</span>
+                  <span className="font-mono text-[11px] text-[#6f6870]">
+                    +{base.slotClearanceMm.toFixed(2)} mm
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 border-b border-[#c5cabb]">
+                  {(Object.keys(SNAP_FIT_MODES) as SnapFitMode[]).map((mode) => {
+                    const cfg = SNAP_FIT_MODES[mode];
+                    const active = base.snapFitMode === mode;
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() =>
+                          onBaseChange({
+                            ...base,
+                            snapFitMode: mode,
+                            slotClearanceMm: cfg.clearanceMm,
+                          })
+                        }
+                        className={`-mb-px cursor-pointer border-b-2 px-1.5 py-1.5 text-[11px] transition-colors ${
+                          active
+                            ? "border-[#392d37] font-medium text-[#392d37]"
+                            : "border-transparent text-[#6f6870] hover:text-[#392d37]"
+                        }`}
+                      >
+                        {cfg.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-[#6f6870]">
+                  Hollow print with {base.slotDepthMm.toFixed(0)} mm rail &amp;
+                  X-axis detent snap lock.
+                </p>
+              </div>
+            )}
           </div>
         )}
+
+        {showCornerRadius && (
+          <ParamSlider
+            label="Corner radius"
+            value={base.cornerRadiusMm}
+            min={0}
+            max={18}
+            step={0.5}
+            onValue={(cornerRadiusMm) =>
+              onBaseChange({ ...base, cornerRadiusMm })
+            }
+          />
+        )}
+
+        {/* EVA Anti-Slip Pad Pockets */}
+        <div className="space-y-2.5 pt-1">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <Label
+                htmlFor="switch-eva-pads"
+                className="cursor-pointer text-xs font-normal text-[#392d37]"
+              >
+                EVA anti-slip pads
+              </Label>
+              <p className="text-[11px] text-[#6f6870]">
+                4 × Ø{base.evaPadDiameterMm.toFixed(0)} mm ×{" "}
+                {base.evaPadDepthMm.toFixed(1)} mm underside pockets
+              </p>
+            </div>
+            <Switch
+              id="switch-eva-pads"
+              checked={base.evaPadsEnabled}
+              onCheckedChange={(checked) =>
+                onBaseChange({
+                  ...base,
+                  evaPadsEnabled: checked,
+                  plateThicknessMm:
+                    checked && base.plateThicknessMm < 2.2
+                      ? 3.0
+                      : base.plateThicknessMm,
+                })
+              }
+            />
+          </div>
+
+          {base.evaPadsEnabled && (
+            <div className="flex items-center gap-3 text-[11px] text-[#6f6870]">
+              <span>Pad size</span>
+              {[8, 10, 12].map((dia) => (
+                <button
+                  key={dia}
+                  type="button"
+                  onClick={() =>
+                    onBaseChange({ ...base, evaPadDiameterMm: dia })
+                  }
+                  className={`cursor-pointer border-b font-mono transition-colors ${
+                    base.evaPadDiameterMm === dia
+                      ? "border-[#392d37] text-[#392d37]"
+                      : "border-transparent hover:border-[#392d37] hover:text-[#392d37]"
+                  }`}
+                >
+                  Ø{dia} mm
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Raised 3D Name Tag */}
+        <div className="space-y-1.5 pt-1">
+          <div className="flex items-center justify-between">
+            <Label
+              htmlFor="input-name-tag"
+              className="text-xs font-normal text-[#392d37]"
+            >
+              Name tag
+            </Label>
+            {base.nameTagText.trim().length > 0 && (
+              <button
+                type="button"
+                onClick={() => onBaseChange({ ...base, nameTagText: "" })}
+                className="cursor-pointer border-b border-transparent text-[11px] text-[#6f6870] hover:border-[#392d37] hover:text-[#392d37]"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          <Input
+            id="input-name-tag"
+            type="text"
+            maxLength={36}
+            placeholder="Optional, e.g. Hong Kong · 2026"
+            value={base.nameTagText}
+            onChange={(e) =>
+              onBaseChange({ ...base, nameTagText: e.target.value })
+            }
+            className="h-8 rounded-md border-[#c5cabb] bg-[#e8ecdd] text-xs text-[#392d37] placeholder:text-[#6f6870]/65"
+          />
+          <p className="text-[11px] text-[#6f6870]">
+            Raised 1.0 mm embossed 3D text on front base ledge.
+          </p>
+        </div>
       </div>
     </div>
   );

@@ -15,8 +15,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { exportSplitStlZip, exportCombinedStl } from "@/lib/export/stlExporter";
 import { exportPolylinesToSvg } from "@/lib/export/svgExporter";
 import { exportThreeMf } from "@/lib/export/threeMfExporter";
+import type { Font as OpenTypeFont } from "opentype.js";
 import { buildModelParts, type BuiltModel } from "@/lib/geometry/meshBuilder";
 import { computeModelStats } from "@/lib/geometry/modelStats";
+import { loadNameTagFont } from "@/lib/geometry/textGeometry";
 import {
   composeActiveSubjectMask,
   type SubjectSegmentationBundle,
@@ -141,6 +143,18 @@ export function StudioApp() {
 
   const [isExtracting, setIsExtracting] = useState<boolean>(false);
   const [isBuildingMesh, setIsBuildingMesh] = useState<boolean>(false);
+  const [nameTagFont, setNameTagFont] = useState<OpenTypeFont | null>(null);
+
+  useEffect(() => {
+    if (base.nameTagText.trim().length === 0 || nameTagFont) return;
+    let active = true;
+    loadNameTagFont().then((font) => {
+      if (active && font) setNameTagFont(font);
+    });
+    return () => {
+      active = false;
+    };
+  }, [base.nameTagText, nameTagFont]);
 
   const activeSubjectMask = useMemo(
     () =>
@@ -169,10 +183,11 @@ export function StudioApp() {
       contourPlatePolygons: polygonData.contourPlatePolygons,
       dimensions,
       base,
+      nameTagFont,
     });
     const stats = computeModelStats(model);
     return { builtModel: model, modelStats: stats };
-  }, [polygonData, dimensions, base]);
+  }, [polygonData, dimensions, base, nameTagFont]);
 
   useEffect(() => {
     if (!builtModel) return;
@@ -223,7 +238,6 @@ export function StudioApp() {
         standDepthMm: scaled.standDepthMm,
         standHeightMm: scaled.standHeightMm,
         slotDepthMm: scaled.slotDepthMm,
-        slotClearanceMm: scaled.slotClearanceMm,
       }));
     },
     []
