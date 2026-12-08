@@ -26,8 +26,6 @@ function getPartColor(key: PartKey, colors: ColorSettings): string {
       return colors.frameColor;
     case "base":
       return colors.baseColor;
-    case "connector":
-      return colors.connectorColor;
   }
 }
 

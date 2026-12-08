@@ -146,16 +146,6 @@ export function ColorRenderPanel({
               onSelect={(frameColor) => onChange({ ...colors, frameColor })}
             />
           )}
-
-          {base.baseType === "standing-base" && base.includeBackConnector && (
-            <PartColorRow
-              label="Back Connector"
-              value={colors.connectorColor}
-              onSelect={(connectorColor) =>
-                onChange({ ...colors, connectorColor })
-              }
-            />
-          )}
         </div>
       </div>
 

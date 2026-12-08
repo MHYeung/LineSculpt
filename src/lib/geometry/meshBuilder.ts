@@ -107,7 +107,8 @@ function createRoundedRectShape(
 function createRoundedRectHolePath(
   width: number,
   height: number,
-  radius: number
+  radius: number,
+  centerX = 0
 ): THREE.Path {
   const hw = width / 2;
   const hh = height / 2;
@@ -116,22 +117,22 @@ function createRoundedRectHolePath(
 
   // Clockwise for hole
   if (r <= 0.05) {
-    path.moveTo(-hw, -hh);
-    path.lineTo(-hw, hh);
-    path.lineTo(hw, hh);
-    path.lineTo(hw, -hh);
+    path.moveTo(centerX - hw, -hh);
+    path.lineTo(centerX - hw, hh);
+    path.lineTo(centerX + hw, hh);
+    path.lineTo(centerX + hw, -hh);
     path.closePath();
     return path;
   }
 
-  path.moveTo(-hw + r, -hh);
-  path.quadraticCurveTo(-hw, -hh, -hw, -hh + r);
-  path.lineTo(-hw, hh - r);
-  path.quadraticCurveTo(-hw, hh, -hw + r, hh);
-  path.lineTo(hw - r, hh);
-  path.quadraticCurveTo(hw, hh, hw, hh - r);
-  path.lineTo(hw, -hh + r);
-  path.quadraticCurveTo(hw, -hh, hw - r, -hh);
+  path.moveTo(centerX - hw + r, -hh);
+  path.quadraticCurveTo(centerX - hw, -hh, centerX - hw, -hh + r);
+  path.lineTo(centerX - hw, hh - r);
+  path.quadraticCurveTo(centerX - hw, hh, centerX - hw + r, hh);
+  path.lineTo(centerX + hw - r, hh);
+  path.quadraticCurveTo(centerX + hw, hh, centerX + hw, hh - r);
+  path.lineTo(centerX + hw, -hh + r);
+  path.quadraticCurveTo(centerX + hw, -hh, centerX + hw - r, -hh);
   path.closePath();
   return path;
 }
@@ -296,7 +297,7 @@ export function buildModelParts(params: {
     };
   }
 
-  // --- UPRIGHT STANDING BASE MODE ---
+  // --- UPRIGHT STANDING BASE MODE (HOLLOW OPEN-AIR) ---
   const isSlotted = base.standingAttachment === "slotted-separate";
   const slotDepth = isSlotted
     ? Math.min(base.slotDepthMm, Math.max(2, base.standHeightMm - 2))
@@ -305,28 +306,32 @@ export function buildModelParts(params: {
     ? base.standHeightMm - slotDepth
     : base.standHeightMm;
 
-  const artCenterY = artBottomY + effectiveHeightMm / 2;
-  const totalArtDepth =
-    dimensions.extrusionDepthMm +
-    (base.includeBackConnector ? base.connectorThicknessMm : 0);
+  const hasArtBounds = artPolygons.length > 0 && Number.isFinite(bounds.minY);
+  const artOffsetX =
+    dimensions.includeFrame || !hasArtBounds
+      ? 0
+      : -(bounds.minX + bounds.maxX) / 2;
+  const artOffsetY = dimensions.includeFrame
+    ? artBottomY + effectiveHeightMm / 2
+    : hasArtBounds
+      ? artBottomY - bounds.minY
+      : artBottomY + effectiveHeightMm / 2;
 
-  // Center the combined (art + connector) thickness around Z = 0
-  const artZStart = base.includeBackConnector
-    ? -totalArtDepth / 2 + base.connectorThicknessMm
-    : -dimensions.extrusionDepthMm / 2;
+  const totalArtDepth = dimensions.extrusionDepthMm;
+  const artZStart = -totalArtDepth / 2;
 
-  if (!base.includeBackConnector && islandCount > 1) {
+  if (!dimensions.includeFrame && islandCount > 1) {
     warnings.push({
       level: "warning",
       code: "floating-islands",
-      message: `${islandCount} disconnected polyline regions detected in upright mode. Enable "Structural Back Plate" so floating details stay attached.`,
+      message: `${islandCount} disconnected polyline regions detected in hollow upright mode. Enable "Connect islands" (or add a Border Frame) so all lines stay attached.`,
     });
   }
 
-  // 1. Upright Polyline Art
+  // 1. Hollow Upright Polyline Art
   if (artShapes.length > 0) {
     const artGeom = extrudeShapes(artShapes, dimensions.extrusionDepthMm, 6);
-    artGeom.translate(0, artCenterY, artZStart);
+    artGeom.translate(artOffsetX, artOffsetY, artZStart);
     parts.push({ key: "artwork", label: "Polyline Art", geometry: artGeom });
   }
 
@@ -339,30 +344,43 @@ export function buildModelParts(params: {
       dimensions.frameDepthMm,
       Math.max(2, base.cornerRadiusMm * 0.5)
     );
-    frameGeom.translate(0, artCenterY, artZStart);
+    frameGeom.translate(0, artOffsetY, artZStart);
     parts.push({ key: "frame", label: "Border Frame", geometry: frameGeom });
   }
 
-  // 3. Optional Structural Back Connector Sheet
-  if (base.includeBackConnector) {
-    const connW = dimensions.includeFrame
-      ? dimensions.widthMm + dimensions.frameWidthMm * 2
-      : effectiveWidthMm;
-    const connH = dimensions.includeFrame
-      ? dimensions.heightMm + dimensions.frameWidthMm * 2
-      : effectiveHeightMm;
-    const connShape = createRoundedRectShape(connW, connH, 2.5);
-    const connGeom = extrudeShapes([connShape], base.connectorThicknessMm, 8);
-    connGeom.translate(0, artCenterY, -totalArtDepth / 2);
-    parts.push({
-      key: "connector",
-      label: "Back Connector",
-      geometry: connGeom,
-    });
+  // Compute the bottom contact span that inserts into the pedestal slot
+  let slotContactSpanW = effectiveWidthMm;
+  let slotCenterX = 0;
+  if (!dimensions.includeFrame && hasArtBounds) {
+    const bandTopY = bounds.minY + Math.max(slotDepth + 2, 6);
+    let bMinX = Infinity;
+    let bMaxX = -Infinity;
+    for (const poly of artPolygons) {
+      for (const ring of poly) {
+        for (const [x, y] of ring) {
+          if (y <= bandTopY) {
+            if (x < bMinX) bMinX = x;
+            if (x > bMaxX) bMaxX = x;
+          }
+        }
+      }
+    }
+    if (Number.isFinite(bMinX) && Number.isFinite(bMaxX)) {
+      slotContactSpanW = Math.max(16, bMaxX - bMinX);
+      slotCenterX = (bMinX + bMaxX) / 2 + artOffsetX;
+    } else {
+      slotContactSpanW = Math.max(16, bounds.maxX - bounds.minX);
+    }
   }
 
-  // 4. Standing Pedestal Base
-  const standW = Math.max(base.standWidthMm, effectiveWidthMm + 12);
+  // 3. Standing Pedestal Base
+  const slotW = slotContactSpanW + base.slotClearanceMm * 2;
+  const slotD = totalArtDepth + base.slotClearanceMm * 2;
+  const standW = Math.max(
+    base.standWidthMm,
+    effectiveWidthMm + 12,
+    Math.abs(slotCenterX) * 2 + slotW + 12
+  );
   const standD = Math.max(base.standDepthMm, totalArtDepth + 10);
   const standH = base.standHeightMm;
   const standRadius = Math.min(6, standD * 0.25);
@@ -373,10 +391,10 @@ export function buildModelParts(params: {
     const lowerGeom = extrudeShapes([lowerShape], lowerH, 12);
     lowerGeom.rotateX(-Math.PI / 2);
 
-    const slotW = effectiveWidthMm + base.slotClearanceMm * 2;
-    const slotD = totalArtDepth + base.slotClearanceMm * 2;
     const collarShape = createRoundedRectShape(standW, standD, standRadius);
-    collarShape.holes.push(createRoundedRectHolePath(slotW, slotD, 0.4));
+    collarShape.holes.push(
+      createRoundedRectHolePath(slotW, slotD, 0.4, slotCenterX)
+    );
 
     const collarGeom = extrudeShapes([collarShape], slotDepth, 12);
     collarGeom.rotateX(-Math.PI / 2);
@@ -395,7 +413,7 @@ export function buildModelParts(params: {
       message: `Slot machined with +${base.slotClearanceMm.toFixed(2)} mm per-side clearance (${(
         totalArtDepth +
         base.slotClearanceMm * 2
-      ).toFixed(2)} mm slot width).`,
+      ).toFixed(2)} mm × ${slotW.toFixed(1)} mm slot).`,
     });
   } else {
     const standShape = createRoundedRectShape(standW, standD, standRadius);

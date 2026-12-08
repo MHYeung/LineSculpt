@@ -54,8 +54,6 @@ export interface BaseSettings {
   standHeightMm: number;
   slotClearanceMm: number;
   slotDepthMm: number;
-  includeBackConnector: boolean;
-  connectorThicknessMm: number;
 }
 
 export type FilamentFinish =
@@ -69,13 +67,12 @@ export type StudioBackdrop =
   | "overtec-ink"
   | "light-gallery";
 
-export type PartKey = "artwork" | "frame" | "base" | "connector";
+export type PartKey = "artwork" | "frame" | "base";
 
 export interface ColorSettings {
   artworkColor: string;
   frameColor: string;
   baseColor: string;
-  connectorColor: string;
   finish: FilamentFinish;
   backdrop: StudioBackdrop;
   showBuildPlate: boolean;
@@ -176,15 +173,12 @@ export const DEFAULT_BASE_SETTINGS: BaseSettings = {
   standHeightMm: 12,
   slotClearanceMm: 0.2,
   slotDepthMm: 6,
-  includeBackConnector: true,
-  connectorThicknessMm: 1.2,
 };
 
 export const DEFAULT_COLOR_SETTINGS: ColorSettings = {
   artworkColor: "#392d37",
   frameColor: "#51414d",
   baseColor: "#edf1e2",
-  connectorColor: "#d8dccb",
   finish: "matte-pla",
   backdrop: "overtec-paper",
   showBuildPlate: true,

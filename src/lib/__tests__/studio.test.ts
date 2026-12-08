@@ -264,22 +264,40 @@ describe("MST Island Bridging & Geometry Builder", () => {
         ...DEFAULT_BASE_SETTINGS,
         baseType: "standing-base",
         standingAttachment: "slotted-separate",
-        includeBackConnector: true,
       },
     });
     const standingStats = computeModelStats(standingModel);
     expect(standingModel.parts.map((p) => p.key)).toEqual([
       "artwork",
       "frame",
-      "connector",
       "base",
     ]);
     expect(standingStats.warnings.some((w) => w.code === "slotted-fit")).toBe(
       true
     );
 
+    // Also test frameless hollow upright stand: artwork's lowest edge seats directly into slot
+    const hollowStanding = buildModelParts({
+      artPolygons,
+      contourPlatePolygons: null,
+      dimensions: { ...dims, includeFrame: false },
+      base: {
+        ...DEFAULT_BASE_SETTINGS,
+        baseType: "standing-base",
+        standingAttachment: "slotted-separate",
+        standHeightMm: 12,
+        slotDepthMm: 6,
+      },
+    });
+    expect(hollowStanding.parts.map((p) => p.key)).toEqual(["artwork", "base"]);
+    const artPart = hollowStanding.parts.find((p) => p.key === "artwork")!;
+    artPart.geometry.computeBoundingBox();
+    // Bottom of hollow artwork sits inside slot at Y = standHeightMm - slotDepthMm = 6mm
+    expect(artPart.geometry.boundingBox!.min.y).toBeCloseTo(6, 2);
+
     for (const p of flatModel.parts) p.geometry.dispose();
     for (const p of standingModel.parts) p.geometry.dispose();
+    for (const p of hollowStanding.parts) p.geometry.dispose();
   });
 });
 
@@ -301,7 +319,6 @@ describe("3D Print Exporters (STL, 3MF, SVG)", () => {
       ...DEFAULT_BASE_SETTINGS,
       baseType: "standing-base" as const,
       standingAttachment: "slotted-separate" as const,
-      includeBackConnector: true,
     };
     const artPolygons = buildUnionedStrokePolygons(
       polylines,

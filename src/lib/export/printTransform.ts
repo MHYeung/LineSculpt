@@ -58,7 +58,7 @@ export function preparePartsForSlicer(
 
   // Lay-flat mode for slotted-separate standing assembly:
   // - Base stand uses (x, -z, y) and sits at front/bottom of bed (negative Y)
-  // - Upright art/frame/connector keeps (x, y, z) -> already lying flat with Z = thickness!
+  // - Upright art/frame keeps (x, y, z) -> already lying flat with Z = thickness!
   const upperBox = new THREE.Box3();
   const upperParts: SlicerPart[] = [];
   const baseParts: SlicerPart[] = [];

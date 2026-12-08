@@ -389,32 +389,9 @@ export function GeometryBasePanel({
               </Select>
             </div>
 
-            <div className="flex items-center justify-between">
-              <Label className="text-xs font-normal text-[#392d37]">
-                Structural back connector
-              </Label>
-              <Switch
-                checked={base.includeBackConnector}
-                onCheckedChange={(checked) =>
-                  onBaseChange({ ...base, includeBackConnector: checked })
-                }
-              />
-            </div>
-
-            {base.includeBackConnector && (
-              <div className="border-l border-[#c5cabb] pl-3.5">
-                <ParamSlider
-                  label="Connector thickness"
-                  value={base.connectorThicknessMm}
-                  min={0.6}
-                  max={3.0}
-                  step={0.2}
-                  onValue={(connectorThicknessMm) =>
-                    onBaseChange({ ...base, connectorThicknessMm })
-                  }
-                />
-              </div>
-            )}
+            <p className="text-[11px] leading-relaxed text-[#6f6870]">
+              Hollow open-air upright print — no background plate.
+            </p>
 
             <ParamSlider
               label="Stand width"
