@@ -1,7 +1,7 @@
 "use client";
 
-import React from "react";
-import { Lock, Unlock } from "lucide-react";
+import React, { useState } from "react";
+import { Lock } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -14,18 +14,22 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import type {
-  BaseSettings,
-  BaseType,
-  DimensionSettings,
-  PlateShape,
-  StandingAttachment,
+import {
+  MAX_SCALE_PERCENT,
+  MIN_SCALE_PERCENT,
+  clampScalePercent,
+  type BaseSettings,
+  type BaseType,
+  type DimensionSettings,
+  type PlateShape,
+  type StandingAttachment,
 } from "@/types/studio";
 
 interface GeometryBasePanelProps {
   dimensions: DimensionSettings;
   base: BaseSettings;
   aspectRatio: number;
+  onScaleChange: (nextScalePercent: number) => void;
   onDimensionsChange: (next: DimensionSettings) => void;
   onBaseChange: (next: BaseSettings) => void;
 }
@@ -84,118 +88,121 @@ const ATTACHMENT_LABELS: Record<StandingAttachment, string> = {
 export function GeometryBasePanel({
   dimensions,
   base,
-  aspectRatio,
+  onScaleChange,
   onDimensionsChange,
   onBaseChange,
 }: GeometryBasePanelProps) {
-  const safeRatio = aspectRatio > 0.05 ? aspectRatio : 1;
+  // Draft buffer prevents mid-typing snap-back when clearing or entering multi-digit numbers
+  const [scaleDraft, setScaleDraft] = useState<string | null>(null);
 
-  const setWidth = (raw: number) => {
-    const w = Math.max(20, Math.min(280, raw));
-    if (dimensions.lockAspectRatio) {
-      const h = Math.max(20, Math.min(280, Math.round((w / safeRatio) * 10) / 10));
-      onDimensionsChange({ ...dimensions, widthMm: w, heightMm: h });
-    } else {
-      onDimensionsChange({ ...dimensions, widthMm: w });
+  const commitScaleDraft = () => {
+    if (scaleDraft === null) return;
+    const trimmed = scaleDraft.trim();
+    if (trimmed !== "") {
+      const parsed = Number(trimmed);
+      if (Number.isFinite(parsed)) {
+        onScaleChange(clampScalePercent(parsed));
+      }
     }
-  };
-
-  const setHeight = (raw: number) => {
-    const h = Math.max(20, Math.min(280, raw));
-    if (dimensions.lockAspectRatio) {
-      const w = Math.max(20, Math.min(280, Math.round(h * safeRatio * 10) / 10));
-      onDimensionsChange({ ...dimensions, widthMm: w, heightMm: h });
-    } else {
-      onDimensionsChange({ ...dimensions, heightMm: h });
-    }
+    setScaleDraft(null);
   };
 
   return (
     <div className="space-y-6">
-      {/* Dimensions */}
+      {/* Unified Aspect-Locked Scale */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#6f6870]">
-            Dimensions (mm)
+            Scale
           </span>
-          <button
-            type="button"
-            onClick={() =>
-              onDimensionsChange({
-                ...dimensions,
-                lockAspectRatio: !dimensions.lockAspectRatio,
-              })
-            }
-            className="flex cursor-pointer items-center gap-1 text-[11px] text-[#6f6870] transition-colors hover:text-[#392d37]"
-          >
-            {dimensions.lockAspectRatio ? (
-              <>
-                <Lock className="size-3 text-[#392d37]" />
-                <span>Locked</span>
-              </>
-            ) : (
-              <>
-                <Unlock className="size-3" />
-                <span>Unlocked</span>
-              </>
-            )}
-          </button>
+          <span className="flex items-center gap-1 font-mono text-[11px] text-[#392d37]">
+            <Lock className="size-3 text-[#6f6870]" />
+            {dimensions.widthMm.toFixed(1)} × {dimensions.heightMm.toFixed(1)}{" "}
+            mm
+          </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1">
-            <Label className="text-[11px] font-normal text-[#6f6870]">
-              Width
-            </Label>
+        <div className="flex items-center gap-3">
+          <Slider
+            className="flex-1"
+            min={MIN_SCALE_PERCENT}
+            max={MAX_SCALE_PERCENT}
+            step={1}
+            value={[dimensions.scalePercent]}
+            onValueChange={(v) => {
+              const next = Array.isArray(v) ? v[0] : v;
+              if (typeof next === "number") {
+                setScaleDraft(null);
+                onScaleChange(next);
+              }
+            }}
+          />
+          <div className="relative w-20 shrink-0">
             <Input
-              type="number"
-              min={20}
-              max={280}
-              step={1}
-              value={dimensions.widthMm}
-              onChange={(e) => {
-                const n = Number(e.target.value);
-                if (Number.isFinite(n)) setWidth(n);
+              aria-label="Scale percentage"
+              type="text"
+              inputMode="numeric"
+              value={scaleDraft ?? String(dimensions.scalePercent)}
+              onFocus={(e) => {
+                setScaleDraft(String(dimensions.scalePercent));
+                e.currentTarget.select();
               }}
-              className="h-8 rounded-md border-[#c5cabb] bg-[#e8ecdd] font-mono text-xs text-[#392d37]"
-            />
-          </div>
-          <div className="space-y-1">
-            <Label className="text-[11px] font-normal text-[#6f6870]">
-              Height
-            </Label>
-            <Input
-              type="number"
-              min={20}
-              max={280}
-              step={1}
-              value={dimensions.heightMm}
               onChange={(e) => {
-                const n = Number(e.target.value);
-                if (Number.isFinite(n)) setHeight(n);
+                const raw = e.target.value;
+                setScaleDraft(raw);
+                const parsed = Number(raw.trim());
+                if (
+                  raw.trim() !== "" &&
+                  Number.isFinite(parsed) &&
+                  parsed >= MIN_SCALE_PERCENT &&
+                  parsed <= MAX_SCALE_PERCENT
+                ) {
+                  onScaleChange(Math.round(parsed));
+                }
               }}
-              className="h-8 rounded-md border-[#c5cabb] bg-[#e8ecdd] font-mono text-xs text-[#392d37]"
+              onBlur={commitScaleDraft}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  commitScaleDraft();
+                  e.currentTarget.blur();
+                } else if (e.key === "Escape") {
+                  setScaleDraft(null);
+                  e.currentTarget.blur();
+                }
+              }}
+              className="h-8 rounded-md border-[#c5cabb] bg-[#e8ecdd] pr-6 text-right font-mono text-xs text-[#392d37]"
             />
+            <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 font-mono text-[11px] text-[#6f6870]">
+              %
+            </span>
           </div>
         </div>
 
         <div className="flex items-center gap-3 text-[11px] text-[#6f6870]">
           <span>Presets</span>
-          {[
-            { label: "90 mm", w: 90 },
-            { label: "130 mm", w: 130 },
-            { label: "180 mm", w: 180 },
-          ].map((preset) => (
+          {[75, 100, 150, 200].map((pct) => (
             <button
-              key={preset.label}
+              key={pct}
               type="button"
-              onClick={() => setWidth(preset.w)}
-              className="cursor-pointer border-b border-transparent font-mono transition-colors hover:border-[#392d37] hover:text-[#392d37]"
+              onClick={() => {
+                setScaleDraft(null);
+                onScaleChange(pct);
+              }}
+              className={`cursor-pointer border-b font-mono transition-colors ${
+                dimensions.scalePercent === pct
+                  ? "border-[#392d37] text-[#392d37]"
+                  : "border-transparent hover:border-[#392d37] hover:text-[#392d37]"
+              }`}
             >
-              {preset.label}
+              {pct}%
             </button>
           ))}
         </div>
+
+        <p className="text-[11px] text-[#6f6870]">
+          Aspect ratio locked to source image; scales polyline and base
+          together.
+        </p>
       </div>
 
       <Separator className="bg-[#c5cabb]/75" />
@@ -224,51 +231,34 @@ export function GeometryBasePanel({
           max={20.0}
           step={0.2}
           onValue={(extrusionDepthMm) =>
-            onDimensionsChange({ ...dimensions, extrusionDepthMm })
+            onDimensionsChange({
+              ...dimensions,
+              extrusionDepthMm,
+              frameDepthMm: extrusionDepthMm,
+            })
           }
         />
 
         <div className="flex items-center justify-between pt-0.5">
-          <Label className="text-xs font-normal text-[#392d37]">
+          <Label
+            htmlFor="switch-outer-frame"
+            className="cursor-pointer text-xs font-normal text-[#392d37]"
+          >
             Outer border frame
           </Label>
           <Switch
+            id="switch-outer-frame"
             checked={dimensions.includeFrame}
             onCheckedChange={(checked) =>
               onDimensionsChange({ ...dimensions, includeFrame: checked })
             }
           />
         </div>
-
-        {dimensions.includeFrame && (
-          <div className="space-y-3.5 border-l border-[#c5cabb] pl-3.5">
-            <ParamSlider
-              label="Frame width"
-              value={dimensions.frameWidthMm}
-              min={1.2}
-              max={10}
-              step={0.2}
-              onValue={(frameWidthMm) =>
-                onDimensionsChange({ ...dimensions, frameWidthMm })
-              }
-            />
-            <ParamSlider
-              label="Frame thickness"
-              value={dimensions.frameDepthMm}
-              min={1.0}
-              max={20}
-              step={0.2}
-              onValue={(frameDepthMm) =>
-                onDimensionsChange({ ...dimensions, frameDepthMm })
-              }
-            />
-          </div>
-        )}
       </div>
 
       <Separator className="bg-[#c5cabb]/75" />
 
-      {/* Base / Stand */}
+      {/* Minimal Base / Stand */}
       <div className="space-y-4">
         <span className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#6f6870]">
           Base &amp; Stand
@@ -333,32 +323,13 @@ export function GeometryBasePanel({
               }
             />
 
-            <ParamSlider
-              label="Margin padding"
-              value={base.plateMarginMm}
-              min={2}
-              max={24}
-              step={0.5}
-              onValue={(plateMarginMm) =>
-                onBaseChange({ ...base, plateMarginMm })
-              }
-            />
-
-            {base.plateShape === "rounded-rect" && (
-              <ParamSlider
-                label="Corner radius"
-                value={base.cornerRadiusMm}
-                min={0}
-                max={28}
-                step={0.5}
-                onValue={(cornerRadiusMm) =>
-                  onBaseChange({ ...base, cornerRadiusMm })
-                }
-              />
-            )}
+            <p className="text-[11px] leading-relaxed text-[#6f6870]">
+              Plate margin ({base.plateMarginMm.toFixed(1)} mm) scales
+              proportionally with artwork.
+            </p>
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-3">
             <div className="space-y-1.5">
               <Label className="text-xs font-normal text-[#6f6870]">
                 Attachment
@@ -390,66 +361,10 @@ export function GeometryBasePanel({
             </div>
 
             <p className="text-[11px] leading-relaxed text-[#6f6870]">
-              Hollow open-air upright print — no background plate.
+              Hollow open-air upright print — pedestal ({base.standWidthMm.toFixed(0)}{" "}
+              × {base.standDepthMm.toFixed(0)} × {base.standHeightMm.toFixed(0)}{" "}
+              mm) scales proportionally with artwork.
             </p>
-
-            <ParamSlider
-              label="Stand width"
-              value={base.standWidthMm}
-              min={40}
-              max={280}
-              step={2}
-              onValue={(standWidthMm) =>
-                onBaseChange({ ...base, standWidthMm })
-              }
-            />
-
-            <ParamSlider
-              label="Stand depth"
-              value={base.standDepthMm}
-              min={18}
-              max={80}
-              step={1}
-              onValue={(standDepthMm) =>
-                onBaseChange({ ...base, standDepthMm })
-              }
-            />
-
-            <ParamSlider
-              label="Stand height"
-              value={base.standHeightMm}
-              min={6}
-              max={26}
-              step={0.5}
-              onValue={(standHeightMm) =>
-                onBaseChange({ ...base, standHeightMm })
-              }
-            />
-
-            {base.standingAttachment === "slotted-separate" && (
-              <div className="space-y-3.5 border-l border-[#c5cabb] pl-3.5">
-                <ParamSlider
-                  label="Slot depth"
-                  value={base.slotDepthMm}
-                  min={3}
-                  max={14}
-                  step={0.5}
-                  onValue={(slotDepthMm) =>
-                    onBaseChange({ ...base, slotDepthMm })
-                  }
-                />
-                <ParamSlider
-                  label="Slot fit clearance"
-                  value={base.slotClearanceMm}
-                  min={0.05}
-                  max={0.6}
-                  step={0.05}
-                  onValue={(slotClearanceMm) =>
-                    onBaseChange({ ...base, slotClearanceMm })
-                  }
-                />
-              </div>
-            )}
           </div>
         )}
       </div>

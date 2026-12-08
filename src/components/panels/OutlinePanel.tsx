@@ -12,6 +12,7 @@ import {
   type OutlinePreset,
   type OutlineSettings,
   type PolylineSet,
+  type SubjectMode,
 } from "@/types/studio";
 
 interface OutlinePanelProps {
@@ -23,6 +24,10 @@ interface OutlinePanelProps {
   imageName: string;
   polylineSet: PolylineSet | null;
   isSegmenting: boolean;
+  isPickingSubject: boolean;
+  detectedLabels: string[];
+  userPickCount: number;
+  onClearPicks: () => void;
 }
 
 function ControlSlider({
@@ -62,6 +67,12 @@ function ControlSlider({
   );
 }
 
+const SUBJECT_MODES: Array<{ value: SubjectMode; label: string }> = [
+  { value: "subjects", label: "People & Pets" },
+  { value: "human", label: "Human only" },
+  { value: "full", label: "Full image" },
+];
+
 export function OutlinePanel({
   settings,
   onChange,
@@ -71,6 +82,10 @@ export function OutlinePanel({
   imageName,
   polylineSet,
   isSegmenting,
+  isPickingSubject,
+  detectedLabels,
+  userPickCount,
+  onClearPicks,
 }: OutlinePanelProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -89,6 +104,11 @@ export function OutlinePanel({
       smoothness: p.smoothness,
     });
   };
+
+  const activeLabels =
+    polylineSet?.subjectDetected && polylineSet.subjectLabels.length > 0
+      ? polylineSet.subjectLabels
+      : detectedLabels;
 
   return (
     <div className="space-y-6">
@@ -209,36 +229,54 @@ export function OutlinePanel({
 
       <Separator className="bg-[#c5cabb]/75" />
 
-      {/* Smart Automation Switches */}
-      <div className="space-y-3.5">
-        <span className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#6f6870]">
-          Smart Outlining
-        </span>
-
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <Label
-              htmlFor="switch-outline-human"
-              className="cursor-pointer text-xs font-normal text-[#392d37]"
+      {/* Subject Focus & Connectivity */}
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#6f6870]">
+            Subject Focus
+          </span>
+          {userPickCount > 0 && (
+            <button
+              type="button"
+              onClick={onClearPicks}
+              className="cursor-pointer border-b border-[#c5cabb] text-[11px] text-[#392d37] transition-colors hover:border-[#392d37]"
             >
-              Outline human body
-            </Label>
-            <p className="text-[11px] text-[#6f6870]">
-              {isSegmenting
-                ? "Detecting person..."
-                : polylineSet?.personDetected
-                  ? `Person detected (${Math.round(polylineSet.humanCoverage * 100)}%) · isolating body`
-                  : "Highlights people & isolates from background"}
-            </p>
-          </div>
-          <Switch
-            id="switch-outline-human"
-            checked={settings.focusHumanBody}
-            onCheckedChange={(checked) =>
-              onChange({ ...settings, focusHumanBody: checked })
-            }
-          />
+              Clear picks ({userPickCount})
+            </button>
+          )}
         </div>
+
+        <div className="grid grid-cols-3 border-b border-[#c5cabb]">
+          {SUBJECT_MODES.map((m) => {
+            const active = settings.subjectMode === m.value;
+            return (
+              <button
+                key={m.value}
+                type="button"
+                onClick={() => onChange({ ...settings, subjectMode: m.value })}
+                className={`-mb-px cursor-pointer border-b-2 px-1.5 py-1.5 text-[11px] transition-colors ${
+                  active
+                    ? "border-[#392d37] font-medium text-[#392d37]"
+                    : "border-transparent text-[#6f6870] hover:text-[#392d37]"
+                }`}
+              >
+                {m.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <p className="text-[11px] leading-relaxed text-[#6f6870]">
+          {isSegmenting
+            ? "Scanning for people & pets..."
+            : isPickingSubject
+              ? "Adding clicked subject..."
+              : settings.subjectMode === "full" && userPickCount === 0
+                ? "Tracing full image. Click any pet or object in 2D view to isolate it."
+                : activeLabels.length > 0
+                  ? `Detected: ${activeLabels.join(", ")} · click 2D preview to add more.`
+                  : "No subject isolated — click any pet or object in 2D view to add."}
+        </p>
 
         <div className="flex items-start justify-between gap-3">
           <div>

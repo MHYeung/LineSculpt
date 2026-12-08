@@ -6,6 +6,7 @@ import {
   simplifyRDP,
   traceMarchingSquaresContour,
 } from "@/lib/image/polylineExtractor";
+import { composeActiveSubjectMask } from "@/lib/image/subjectMask";
 import { connectPolylines } from "@/lib/geometry/connectPolylines";
 import {
   buildContourPlatePolygons,
@@ -22,8 +23,9 @@ import {
   DEFAULT_DIMENSION_SETTINGS,
   DEFAULT_OUTLINE_SETTINGS,
   OUTLINE_PRESETS,
-  type HumanMaskData,
+  computeScaledDimensions,
   type PolylineSet,
+  type SubjectMaskData,
 } from "@/types/studio";
 
 function createSyntheticTestImage(width = 96, height = 96): Uint8ClampedArray {
@@ -110,12 +112,13 @@ describe("Adaptive Polyline Extractor & Presets", () => {
       }
     }
 
-    const humanMask: HumanMaskData = {
+    const humanMask: SubjectMaskData = {
       width: w,
       height: h,
       mask,
-      personDetected: true,
+      detected: true,
       coverage: 0.22,
+      labels: ["person"],
     };
 
     const contours = traceMarchingSquaresContour(mask, w, h, 0.5);
@@ -125,11 +128,12 @@ describe("Adaptive Polyline Extractor & Presets", () => {
 
     const extracted = extractPolylinesFromImage(
       { width: w, height: h, data },
-      { ...DEFAULT_OUTLINE_SETTINGS, focusHumanBody: true },
+      { ...DEFAULT_OUTLINE_SETTINGS, subjectMode: "subjects" },
       humanMask
     );
 
-    expect(extracted.personDetected).toBe(true);
+    expect(extracted.subjectDetected).toBe(true);
+    expect(extracted.subjectLabels).toEqual(["person"]);
     expect(extracted.paths.some((p) => p.role === "body-contour")).toBe(true);
     // Background noise at x < 20 (normalized x < 0.21) must be excluded
     for (const path of extracted.paths) {
@@ -137,6 +141,84 @@ describe("Adaptive Polyline Extractor & Presets", () => {
         expect(pt.x).toBeGreaterThan(0.25);
       }
     }
+  });
+
+  it("composes human, pet, and user-picked subject masks flexibly across modes", () => {
+    const w = 64;
+    const h = 48;
+    const humanArr = new Float32Array(w * h);
+    const petArr = new Float32Array(w * h);
+    const pickArr = new Float32Array(w * h);
+
+    for (let y = 10; y < 40; y++) {
+      for (let x = 8; x < 24; x++) humanArr[y * w + x] = 0.95;
+      for (let x = 36; x < 52; x++) petArr[y * w + x] = 0.9;
+    }
+    for (let y = 20; y < 34; y++) {
+      for (let x = 25; x < 34; x++) pickArr[y * w + x] = 0.92;
+    }
+
+    const bundle = {
+      humanMask: {
+        width: w,
+        height: h,
+        mask: humanArr,
+        detected: true,
+        coverage: 0.16,
+        labels: ["person"],
+      },
+      petMask: {
+        width: w,
+        height: h,
+        mask: petArr,
+        detected: true,
+        coverage: 0.16,
+        labels: ["dog"],
+      },
+      detectedLabels: ["person", "dog"],
+    };
+
+    const pickMask: SubjectMaskData = {
+      width: w,
+      height: h,
+      mask: pickArr,
+      detected: true,
+      coverage: 0.04,
+      labels: ["picked"],
+    };
+
+    const both = composeActiveSubjectMask(bundle, "subjects", []);
+    expect(both?.detected).toBe(true);
+    expect(both?.labels).toEqual(["person", "dog"]);
+    // Both person region and dog region trace separate contours
+    const contours = traceMarchingSquaresContour(both!.mask, w, h, 0.5);
+    expect(contours.length).toBe(2);
+
+    const humanOnly = composeActiveSubjectMask(bundle, "human", []);
+    expect(humanOnly?.labels).toEqual(["person"]);
+
+    const humanPlusPick = composeActiveSubjectMask(bundle, "human", [pickMask]);
+    expect(humanPlusPick?.labels).toEqual(["person", "picked"]);
+
+    const fullImage = composeActiveSubjectMask(bundle, "full", []);
+    expect(fullImage).toBeNull();
+  });
+
+  it("locks aspect ratio and scales artwork and base proportionally", () => {
+    const s100 = computeScaledDimensions(100, 4 / 3);
+    expect(s100.widthMm).toBe(120);
+    expect(s100.heightMm).toBe(90);
+
+    const s150 = computeScaledDimensions(150, 4 / 3);
+    expect(s150.widthMm).toBe(180);
+    expect(s150.heightMm).toBe(135);
+    expect(s150.plateMarginMm).toBeGreaterThan(s100.plateMarginMm);
+    expect(s150.standWidthMm).toBeGreaterThan(s100.standWidthMm);
+    expect(s150.standHeightMm).toBeGreaterThan(s100.standHeightMm);
+    expect(s150.slotClearanceMm).toBe(0.2);
+
+    const sClamped = computeScaledDimensions(999, 1);
+    expect(sClamped.scalePercent).toBe(230);
   });
 
   it("simplifies collinear points using RDP", () => {
@@ -159,8 +241,9 @@ describe("MST Island Bridging & Geometry Builder", () => {
       aspectRatio: 1,
       pathCount: 3,
       totalVertices: 8,
-      personDetected: false,
-      humanCoverage: 0,
+      subjectDetected: false,
+      subjectLabels: [],
+      subjectCoverage: 0,
       bridgeCount: 0,
       paths: [
         {

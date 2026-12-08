@@ -1,32 +1,36 @@
 export type OutlinePreset = "minimal" | "balanced" | "detailed";
 
+export type SubjectMode = "subjects" | "human" | "full";
+
 export interface OutlineSettings {
   preset: OutlinePreset;
   /** 0..100: controls how many interior lines and fine features are traced */
   detail: number;
   /** 0..100: controls noise blur, RDP simplification, and Chaikin corner smoothing */
   smoothness: number;
-  /** Automatically segment, highlight, and isolate the human body when detected */
-  focusHumanBody: boolean;
+  /** Subject outlining mode: auto People & Pets, Human only, or Full image */
+  subjectMode: SubjectMode;
   /** Stitch gaps and bridge floating islands into one continuous printable mesh */
   connectIslands: boolean;
   invert: boolean;
   maxProcessSize: number;
 }
 
-export interface HumanMaskData {
+export interface SubjectMaskData {
   width: number;
   height: number;
   /** Normalized confidence [0..1] per pixel */
   mask: Float32Array;
-  personDetected: boolean;
+  detected: boolean;
   coverage: number;
+  labels: string[];
 }
 
 export interface DimensionSettings {
+  /** Uniform scale percentage [25..230], where 100% = 120 mm longest edge */
+  scalePercent: number;
   widthMm: number;
   heightMm: number;
-  lockAspectRatio: boolean;
   strokeWidthMm: number;
   extrusionDepthMm: number;
   includeFrame: boolean;
@@ -99,8 +103,9 @@ export interface PolylineSet {
   aspectRatio: number;
   totalVertices: number;
   pathCount: number;
-  personDetected: boolean;
-  humanCoverage: number;
+  subjectDetected: boolean;
+  subjectLabels: string[];
+  subjectCoverage: number;
   bridgeCount: number;
 }
 
@@ -131,6 +136,68 @@ export interface ModelStats {
   warnings: PrintabilityWarning[];
 }
 
+export const MIN_SCALE_PERCENT = 25;
+export const MAX_SCALE_PERCENT = 230;
+export const BASE_LONGEST_EDGE_MM = 120;
+
+function round1(n: number): number {
+  return Math.round(n * 10) / 10;
+}
+
+export function clampScalePercent(scalePercent: number): number {
+  if (!Number.isFinite(scalePercent)) return 100;
+  return Math.max(
+    MIN_SCALE_PERCENT,
+    Math.min(MAX_SCALE_PERCENT, Math.round(scalePercent))
+  );
+}
+
+/**
+ * Compute aspect-locked polyline dimensions (mm) and proportional base
+ * parameters from a single Scale % and the imported image's aspectRatio.
+ */
+export function computeScaledDimensions(
+  scalePercent: number,
+  aspectRatio: number
+): {
+  scalePercent: number;
+  widthMm: number;
+  heightMm: number;
+  frameWidthMm: number;
+  plateMarginMm: number;
+  cornerRadiusMm: number;
+  standWidthMm: number;
+  standDepthMm: number;
+  standHeightMm: number;
+  slotDepthMm: number;
+  slotClearanceMm: number;
+} {
+  const clamped = clampScalePercent(scalePercent);
+  const k = clamped / 100;
+  const safeRatio =
+    Number.isFinite(aspectRatio) && aspectRatio > 0.05 ? aspectRatio : 1;
+  const targetLongest = BASE_LONGEST_EDGE_MM * k;
+
+  const widthMm =
+    safeRatio >= 1 ? round1(targetLongest) : round1(targetLongest * safeRatio);
+  const heightMm =
+    safeRatio >= 1 ? round1(targetLongest / safeRatio) : round1(targetLongest);
+
+  return {
+    scalePercent: clamped,
+    widthMm: Math.max(10, widthMm),
+    heightMm: Math.max(10, heightMm),
+    frameWidthMm: round1(Math.max(1.6, Math.min(7, 3.0 * k))),
+    plateMarginMm: round1(Math.max(3, Math.min(18, 8 * k))),
+    cornerRadiusMm: round1(Math.max(2, Math.min(18, 8 * k))),
+    standWidthMm: round1(Math.max(36, widthMm + 12 * k)),
+    standDepthMm: round1(Math.max(18, Math.min(64, 34 * k))),
+    standHeightMm: round1(Math.max(7, Math.min(22, 12 * k))),
+    slotDepthMm: round1(Math.max(3, Math.min(11, 6 * k))),
+    slotClearanceMm: 0.2,
+  };
+}
+
 export const OUTLINE_PRESETS: Record<
   OutlinePreset,
   { label: string; detail: number; smoothness: number }
@@ -144,16 +211,16 @@ export const DEFAULT_OUTLINE_SETTINGS: OutlineSettings = {
   preset: "balanced",
   detail: OUTLINE_PRESETS.balanced.detail,
   smoothness: OUTLINE_PRESETS.balanced.smoothness,
-  focusHumanBody: true,
+  subjectMode: "subjects",
   connectIslands: true,
   invert: false,
   maxProcessSize: 480,
 };
 
 export const DEFAULT_DIMENSION_SETTINGS: DimensionSettings = {
+  scalePercent: 100,
   widthMm: 120,
   heightMm: 120,
-  lockAspectRatio: true,
   strokeWidthMm: 1.8,
   extrusionDepthMm: 4.0,
   includeFrame: false,

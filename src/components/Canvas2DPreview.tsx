@@ -6,14 +6,17 @@ import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import type {
   DimensionSettings,
-  HumanMaskData,
+  Point2D,
   PolylineSet,
+  SubjectMaskData,
 } from "@/types/studio";
 
 interface Canvas2DPreviewProps {
   sourceCanvas: HTMLCanvasElement | null;
-  humanMask: HumanMaskData | null;
-  focusHumanBody: boolean;
+  subjectMask: SubjectMaskData | null;
+  pickPoints: Point2D[];
+  isPickingSubject: boolean;
+  onPickSubjectPoint?: (normPt: Point2D) => void;
   polylineSet: PolylineSet | null;
   dimensions: DimensionSettings;
   artworkColor: string;
@@ -22,8 +25,10 @@ interface Canvas2DPreviewProps {
 
 export function Canvas2DPreview({
   sourceCanvas,
-  humanMask,
-  focusHumanBody,
+  subjectMask,
+  pickPoints,
+  isPickingSubject,
+  onPickSubjectPoint,
   polylineSet,
   dimensions,
   artworkColor,
@@ -31,37 +36,52 @@ export function Canvas2DPreview({
 }: Canvas2DPreviewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const sheetBoxRef = useRef<{
+    left: number;
+    top: number;
+    drawW: number;
+    drawH: number;
+  } | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [imageOpacity, setImageOpacity] = useState(0.28);
   const draggingRef = useRef<{
     active: boolean;
+    moved: boolean;
+    button: number;
     startX: number;
     startY: number;
     origX: number;
     origY: number;
-  }>({ active: false, startX: 0, startY: 0, origX: 0, origY: 0 });
+  }>({
+    active: false,
+    moved: false,
+    button: 0,
+    startX: 0,
+    startY: 0,
+    origX: 0,
+    origY: 0,
+  });
 
-  // Build tinted overlay canvas for detected human body silhouette
+  // Build tinted overlay canvas for detected human/pet/picked subject silhouette
   const maskOverlayCanvas = useMemo(() => {
     if (
       typeof document === "undefined" ||
-      !humanMask ||
-      !humanMask.personDetected ||
-      !focusHumanBody
+      !subjectMask ||
+      !subjectMask.detected
     ) {
       return null;
     }
     const c = document.createElement("canvas");
-    c.width = humanMask.width;
-    c.height = humanMask.height;
+    c.width = subjectMask.width;
+    c.height = subjectMask.height;
     const ctx = c.getContext("2d");
     if (!ctx) return null;
 
-    const img = ctx.createImageData(humanMask.width, humanMask.height);
-    const len = humanMask.width * humanMask.height;
+    const img = ctx.createImageData(subjectMask.width, subjectMask.height);
+    const len = subjectMask.width * subjectMask.height;
     for (let i = 0; i < len; i++) {
-      const conf = humanMask.mask[i];
+      const conf = subjectMask.mask[i];
       if (conf >= 0.55) {
         const idx = i * 4;
         // OVERTEC plum-charcoal tint (#392d37)
@@ -73,7 +93,7 @@ export function Canvas2DPreview({
     }
     ctx.putImageData(img, 0, 0);
     return c;
-  }, [humanMask, focusHumanBody]);
+  }, [subjectMask]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -131,6 +151,8 @@ export function Canvas2DPreview({
       const left = w / 2 - drawW / 2 + pan.x;
       const top = h / 2 - drawH / 2 + pan.y;
 
+      sheetBoxRef.current = { left, top, drawW, drawH };
+
       // OVERTEC paper drafting sheet
       ctx.fillStyle = "#edf1e2";
       ctx.strokeStyle = "#c5cabb";
@@ -146,7 +168,7 @@ export function Canvas2DPreview({
         ctx.restore();
       }
 
-      // Soft highlight over detected human body
+      // Soft highlight over detected human / pet / picked subjects
       if (maskOverlayCanvas) {
         ctx.save();
         ctx.drawImage(maskOverlayCanvas, left, top, drawW, drawH);
@@ -206,16 +228,35 @@ export function Canvas2DPreview({
         }
       }
 
+      // Subtle markers for user-clicked subject picks
+      for (const pt of pickPoints) {
+        const px = left + pt.x * drawW;
+        const py = top + pt.y * drawH;
+        ctx.save();
+        ctx.fillStyle = "#edf1e2";
+        ctx.strokeStyle = "#392d37";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#392d37";
+        ctx.beginPath();
+        ctx.arc(px, py, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
       // Millimeter dimension callouts
       ctx.fillStyle = "#6f6870";
       ctx.font = "11px monospace";
       ctx.textAlign = "center";
-      ctx.fillText(`${artW.toFixed(0)} mm`, left + drawW / 2, top - 12);
+      ctx.fillText(`${artW.toFixed(1)} mm`, left + drawW / 2, top - 12);
 
       ctx.save();
       ctx.translate(left - 14, top + drawH / 2);
       ctx.rotate(-Math.PI / 2);
-      ctx.fillText(`${artH.toFixed(0)} mm`, 0, 0);
+      ctx.fillText(`${artH.toFixed(1)} mm`, 0, 0);
       ctx.restore();
 
       ctx.restore();
@@ -228,6 +269,7 @@ export function Canvas2DPreview({
   }, [
     sourceCanvas,
     maskOverlayCanvas,
+    pickPoints,
     polylineSet,
     dimensions,
     artworkColor,
@@ -245,6 +287,8 @@ export function Canvas2DPreview({
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     draggingRef.current = {
       active: true,
+      moved: false,
+      button: e.button,
       startX: e.clientX,
       startY: e.clientY,
       origX: pan.x,
@@ -255,15 +299,48 @@ export function Canvas2DPreview({
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!draggingRef.current.active) return;
+    const dx = e.clientX - draggingRef.current.startX;
+    const dy = e.clientY - draggingRef.current.startY;
+    if (Math.hypot(dx, dy) >= 5) {
+      draggingRef.current.moved = true;
+    }
     setPan({
-      x: draggingRef.current.origX + (e.clientX - draggingRef.current.startX),
-      y: draggingRef.current.origY + (e.clientY - draggingRef.current.startY),
+      x: draggingRef.current.origX + dx,
+      y: draggingRef.current.origY + dy,
     });
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const wasClick =
+      draggingRef.current.active &&
+      !draggingRef.current.moved &&
+      draggingRef.current.button === 0;
     draggingRef.current.active = false;
+
+    if (wasClick && onPickSubjectPoint && containerRef.current && sheetBoxRef.current) {
+      const rect = containerRef.current.getBoundingClientRect();
+      const cx = e.clientX - rect.left;
+      const cy = e.clientY - rect.top;
+      const { left, top, drawW, drawH } = sheetBoxRef.current;
+      if (
+        cx >= left &&
+        cx <= left + drawW &&
+        cy >= top &&
+        cy <= top + drawH &&
+        drawW > 0 &&
+        drawH > 0
+      ) {
+        const normX = (cx - left) / drawW;
+        const normY = (cy - top) / drawH;
+        onPickSubjectPoint({ x: normX, y: normY });
+      }
+    }
   };
+
+  const subjectSummary =
+    polylineSet?.subjectDetected && polylineSet.subjectLabels.length > 0
+      ? polylineSet.subjectLabels.join(", ")
+      : null;
 
   return (
     <div
@@ -272,7 +349,7 @@ export function Canvas2DPreview({
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
-      className="relative h-full w-full cursor-grab overflow-hidden active:cursor-grabbing select-none"
+      className="relative h-full w-full cursor-crosshair overflow-hidden select-none"
     >
       <canvas ref={canvasRef} className="block h-full w-full" />
 
@@ -291,11 +368,21 @@ export function Canvas2DPreview({
               : ""}
           </span>
         )}
-        {polylineSet?.personDetected && focusHumanBody && (
-          <span className="text-[#392d37]">· Person outlined</span>
+        {subjectSummary && (
+          <span className="text-[#392d37]">· {subjectSummary} outlined</span>
+        )}
+        {isPickingSubject && (
+          <span className="text-[#392d37]">· Adding subject</span>
         )}
         {isProcessing && <span className="text-[#392d37]">· Tracing</span>}
       </div>
+
+      {/* Minimal borderless top-right click-to-add hint */}
+      {onPickSubjectPoint && (
+        <div className="pointer-events-none absolute top-3 right-4 hidden text-[11px] text-[#6f6870] sm:block whitespace-nowrap">
+          Click subject to add
+        </div>
+      )}
 
       {/* Minimal bottom controls */}
       <div

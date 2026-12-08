@@ -17,7 +17,14 @@ import { exportPolylinesToSvg } from "@/lib/export/svgExporter";
 import { exportThreeMf } from "@/lib/export/threeMfExporter";
 import { buildModelParts, type BuiltModel } from "@/lib/geometry/meshBuilder";
 import { computeModelStats } from "@/lib/geometry/modelStats";
-import { segmentHumanBody } from "@/lib/image/humanSegmenter";
+import {
+  composeActiveSubjectMask,
+  type SubjectSegmentationBundle,
+} from "@/lib/image/subjectMask";
+import {
+  segmentSubjectAtPoint,
+  segmentSubjects,
+} from "@/lib/image/subjectSegmenter";
 import { PipelineClient } from "@/lib/pipelineClient";
 import { SAMPLE_ARTWORKS, sampleToDataUrl } from "@/lib/samples";
 import {
@@ -25,13 +32,15 @@ import {
   DEFAULT_COLOR_SETTINGS,
   DEFAULT_DIMENSION_SETTINGS,
   DEFAULT_OUTLINE_SETTINGS,
+  computeScaledDimensions,
   type BaseSettings,
   type ColorSettings,
   type DimensionSettings,
-  type HumanMaskData,
   type ModelStats,
   type OutlineSettings,
+  type Point2D,
   type PolylineSet,
+  type SubjectMaskData,
 } from "@/types/studio";
 
 type ViewStageMode = "split" | "2d" | "3d";
@@ -41,6 +50,11 @@ interface SourceBuffer {
   height: number;
   data: Uint8ClampedArray;
   aspectRatio: number;
+}
+
+interface UserSubjectPick {
+  point: Point2D;
+  mask: SubjectMaskData;
 }
 
 function downloadBlob(data: BlobPart, filename: string, mimeType: string) {
@@ -112,8 +126,11 @@ export function StudioApp() {
     null
   );
   const [sourceBuffer, setSourceBuffer] = useState<SourceBuffer | null>(null);
-  const [humanMask, setHumanMask] = useState<HumanMaskData | null>(null);
+  const [subjectBundle, setSubjectBundle] =
+    useState<SubjectSegmentationBundle | null>(null);
+  const [userPicks, setUserPicks] = useState<UserSubjectPick[]>([]);
   const [isSegmenting, setIsSegmenting] = useState<boolean>(false);
+  const [isPickingSubject, setIsPickingSubject] = useState<boolean>(false);
 
   const [polylineSet, setPolylineSet] = useState<PolylineSet | null>(null);
   const [polygonData, setPolygonData] = useState<{
@@ -123,6 +140,21 @@ export function StudioApp() {
 
   const [isExtracting, setIsExtracting] = useState<boolean>(false);
   const [isBuildingMesh, setIsBuildingMesh] = useState<boolean>(false);
+
+  const activeSubjectMask = useMemo(
+    () =>
+      composeActiveSubjectMask(
+        subjectBundle,
+        outline.subjectMode,
+        userPicks.map((p) => p.mask)
+      ),
+    [subjectBundle, outline.subjectMode, userPicks]
+  );
+
+  const pickPoints = useMemo(
+    () => userPicks.map((p) => p.point),
+    [userPicks]
+  );
 
   const { builtModel, modelStats } = useMemo(() => {
     if (!polygonData) {
@@ -152,6 +184,7 @@ export function StudioApp() {
 
   const pipelineRef = useRef<PipelineClient | null>(null);
   const segSeqRef = useRef(0);
+  const pickSeqRef = useRef(0);
   const extractSeqRef = useRef(0);
   const polySeqRef = useRef(0);
   const headerFileInputRef = useRef<HTMLInputElement>(null);
@@ -170,6 +203,44 @@ export function StudioApp() {
     };
   }, []);
 
+  const applyScaleAndAspectRatio = useCallback(
+    (scalePercent: number, aspectRatio: number) => {
+      const scaled = computeScaledDimensions(scalePercent, aspectRatio);
+      setDimensions((prev) => ({
+        ...prev,
+        scalePercent: scaled.scalePercent,
+        widthMm: scaled.widthMm,
+        heightMm: scaled.heightMm,
+        frameWidthMm: scaled.frameWidthMm,
+        frameDepthMm: prev.extrusionDepthMm,
+      }));
+      setBase((prev) => ({
+        ...prev,
+        plateMarginMm: scaled.plateMarginMm,
+        cornerRadiusMm: scaled.cornerRadiusMm,
+        standWidthMm: scaled.standWidthMm,
+        standDepthMm: scaled.standDepthMm,
+        standHeightMm: scaled.standHeightMm,
+        slotDepthMm: scaled.slotDepthMm,
+        slotClearanceMm: scaled.slotClearanceMm,
+      }));
+    },
+    []
+  );
+
+  const scalePercentRef = useRef(dimensions.scalePercent);
+  useEffect(() => {
+    scalePercentRef.current = dimensions.scalePercent;
+  }, [dimensions.scalePercent]);
+
+  const handleScaleChange = useCallback(
+    (nextScalePercent: number) => {
+      const ratio = sourceBuffer?.aspectRatio ?? 1;
+      applyScaleAndAspectRatio(nextScalePercent, ratio);
+    },
+    [sourceBuffer, applyScaleAndAspectRatio]
+  );
+
   const loadFromUrl = useCallback(
     (
       url: string,
@@ -185,25 +256,13 @@ export function StudioApp() {
             outline.maxProcessSize
           );
           setLoadError(null);
-          setHumanMask(null);
+          setSubjectBundle(null);
+          setUserPicks([]);
           setSourceCanvas(canvas);
           setSourceBuffer(buffer);
           setActiveSampleId(sampleId);
           setImageName(label);
-          setDimensions((prev) =>
-            prev.lockAspectRatio
-              ? {
-                  ...prev,
-                  heightMm: Math.max(
-                    20,
-                    Math.min(
-                      280,
-                      Math.round((prev.widthMm / buffer.aspectRatio) * 10) / 10
-                    )
-                  ),
-                }
-              : prev
-          );
+          applyScaleAndAspectRatio(scalePercentRef.current, buffer.aspectRatio);
         } catch (err) {
           setLoadError(
             err instanceof Error ? err.message : "Failed to process image"
@@ -218,7 +277,7 @@ export function StudioApp() {
       };
       img.src = url;
     },
-    [outline.maxProcessSize]
+    [outline.maxProcessSize, applyScaleAndAspectRatio]
   );
 
   // Load initial sample on mount
@@ -245,21 +304,46 @@ export function StudioApp() {
     [loadFromUrl]
   );
 
-  // Stage 0: Cached local human body segmentation whenever sourceCanvas changes
+  const handlePickSubjectPoint = useCallback(
+    (normPt: Point2D) => {
+      if (!sourceCanvas) return;
+      const seq = ++pickSeqRef.current;
+      const targetCanvas = sourceCanvas;
+      setIsPickingSubject(true);
+      segmentSubjectAtPoint(targetCanvas, normPt.x, normPt.y)
+        .then((mask) => {
+          if (pickSeqRef.current !== seq) return;
+          if (mask && mask.detected) {
+            setUserPicks((prev) => [...prev, { point: normPt, mask }]);
+          }
+        })
+        .catch(() => {
+          // Non-blocking fallback
+        })
+        .finally(() => {
+          if (pickSeqRef.current === seq) {
+            setIsPickingSubject(false);
+          }
+        });
+    },
+    [sourceCanvas]
+  );
+
+  // Stage 0: Cached local multi-subject segmentation (human + pets) per loaded image
   useEffect(() => {
     if (!sourceCanvas) return;
     const seq = ++segSeqRef.current;
 
     const timer = setTimeout(() => {
       setIsSegmenting(true);
-      segmentHumanBody(sourceCanvas)
-        .then((mask) => {
+      segmentSubjects(sourceCanvas)
+        .then((bundle) => {
           if (segSeqRef.current !== seq) return;
-          setHumanMask(mask);
+          setSubjectBundle(bundle);
         })
         .catch(() => {
           if (segSeqRef.current !== seq) return;
-          setHumanMask(null);
+          setSubjectBundle(null);
         })
         .finally(() => {
           if (segSeqRef.current === seq) {
@@ -271,7 +355,7 @@ export function StudioApp() {
     return () => clearTimeout(timer);
   }, [sourceCanvas]);
 
-  // Stage 1: Image + Human Mask -> Connected Polylines (Web Worker)
+  // Stage 1: Image + Composed Subject Mask -> Connected Polylines (Web Worker)
   useEffect(() => {
     if (!sourceBuffer) return;
     const seq = ++extractSeqRef.current;
@@ -284,7 +368,7 @@ export function StudioApp() {
           height: sourceBuffer.height,
           data: sourceBuffer.data,
           settings: outline,
-          humanMask,
+          subjectMask: activeSubjectMask,
           widthMm: dimensions.widthMm,
           heightMm: dimensions.heightMm,
           strokeWidthMm: dimensions.strokeWidthMm,
@@ -307,7 +391,7 @@ export function StudioApp() {
   }, [
     sourceBuffer,
     outline,
-    humanMask,
+    activeSubjectMask,
     dimensions.widthMm,
     dimensions.heightMm,
     dimensions.strokeWidthMm,
@@ -536,6 +620,10 @@ export function StudioApp() {
                   imageName={imageName}
                   polylineSet={polylineSet}
                   isSegmenting={isSegmenting}
+                  isPickingSubject={isPickingSubject}
+                  detectedLabels={subjectBundle?.detectedLabels ?? []}
+                  userPickCount={userPicks.length}
+                  onClearPicks={() => setUserPicks([])}
                 />
               </TabsContent>
 
@@ -544,6 +632,7 @@ export function StudioApp() {
                   dimensions={dimensions}
                   base={base}
                   aspectRatio={sourceBuffer?.aspectRatio ?? 1}
+                  onScaleChange={handleScaleChange}
                   onDimensionsChange={setDimensions}
                   onBaseChange={setBase}
                 />
@@ -595,8 +684,10 @@ export function StudioApp() {
               >
                 <Canvas2DPreview
                   sourceCanvas={sourceCanvas}
-                  humanMask={humanMask}
-                  focusHumanBody={outline.focusHumanBody}
+                  subjectMask={activeSubjectMask}
+                  pickPoints={pickPoints}
+                  isPickingSubject={isPickingSubject}
+                  onPickSubjectPoint={handlePickSubjectPoint}
                   polylineSet={polylineSet}
                   dimensions={dimensions}
                   artworkColor={colors.artworkColor}
@@ -615,7 +706,7 @@ export function StudioApp() {
                   model={builtModel}
                   colors={colors}
                   isBuilding={isBuildingMesh}
-                  frameTriggerKey={`${base.baseType}:${viewMode}`}
+                  frameTriggerKey={`${base.baseType}:${viewMode}:${dimensions.scalePercent}`}
                 />
               </section>
             )}
@@ -633,8 +724,8 @@ export function StudioApp() {
               </span>
               <span className="hidden sm:inline text-[#c5cabb]">|</span>
               <span className="hidden sm:inline font-mono">
-                {dimensions.widthMm.toFixed(0)} ×{" "}
-                {dimensions.heightMm.toFixed(0)} mm · stroke{" "}
+                {dimensions.scalePercent}% · {dimensions.widthMm.toFixed(1)} ×{" "}
+                {dimensions.heightMm.toFixed(1)} mm · stroke{" "}
                 {dimensions.strokeWidthMm.toFixed(1)} mm · extrude{" "}
                 {dimensions.extrusionDepthMm.toFixed(1)} mm
               </span>

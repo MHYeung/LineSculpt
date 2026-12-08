@@ -366,22 +366,23 @@ export function buildModelParts(params: {
       }
     }
     if (Number.isFinite(bMinX) && Number.isFinite(bMaxX)) {
-      slotContactSpanW = Math.max(16, bMaxX - bMinX);
+      slotContactSpanW = Math.max(8, bMaxX - bMinX);
       slotCenterX = (bMinX + bMaxX) / 2 + artOffsetX;
     } else {
-      slotContactSpanW = Math.max(16, bounds.maxX - bounds.minX);
+      slotContactSpanW = Math.max(8, bounds.maxX - bounds.minX);
     }
   }
 
   // 3. Standing Pedestal Base
   const slotW = slotContactSpanW + base.slotClearanceMm * 2;
   const slotD = totalArtDepth + base.slotClearanceMm * 2;
+  const sideMargin = Math.max(6, base.plateMarginMm * 1.4);
   const standW = Math.max(
     base.standWidthMm,
-    effectiveWidthMm + 12,
-    Math.abs(slotCenterX) * 2 + slotW + 12
+    effectiveWidthMm + sideMargin,
+    Math.abs(slotCenterX) * 2 + slotW + sideMargin
   );
-  const standD = Math.max(base.standDepthMm, totalArtDepth + 10);
+  const standD = Math.max(base.standDepthMm, totalArtDepth + 8);
   const standH = base.standHeightMm;
   const standRadius = Math.min(6, standD * 0.25);
 
