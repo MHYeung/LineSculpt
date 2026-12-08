@@ -4,9 +4,12 @@ import {
   extractPolylinesFromImage,
   resolveExtractionParams,
   simplifyRDP,
+  smoothCornerPreservingSpline,
+  thinBinaryImage,
   traceMarchingSquaresContour,
 } from "@/lib/image/polylineExtractor";
 import { composeActiveSubjectMask } from "@/lib/image/subjectMask";
+import { rasterizeFaceSuppressionMask } from "@/lib/image/faceLandmarks";
 import { connectPolylines } from "@/lib/geometry/connectPolylines";
 import {
   buildContourPlatePolygons,
@@ -24,6 +27,7 @@ import {
   DEFAULT_OUTLINE_SETTINGS,
   OUTLINE_PRESETS,
   computeScaledDimensions,
+  type FaceFeatureRegion,
   type PolylineSet,
   type SubjectMaskData,
 } from "@/types/studio";
@@ -87,7 +91,18 @@ describe("Adaptive Polyline Extractor & Presets", () => {
       { ...DEFAULT_OUTLINE_SETTINGS, detail: 70, smoothness: 30 }
     );
     expect(result.pathCount).toBeGreaterThanOrEqual(2);
-    expect(result.totalVertices).toBeGreaterThan(8);
+    // Cleanly thinned straight diagonals span most of the image (total normalized length > 1.0)
+    const totalLen = result.paths.reduce((acc, p) => {
+      let s = 0;
+      for (let i = 1; i < p.points.length; i++) {
+        s += Math.hypot(
+          p.points[i].x - p.points[i - 1].x,
+          p.points[i].y - p.points[i - 1].y
+        );
+      }
+      return acc + s;
+    }, 0);
+    expect(totalLen).toBeGreaterThan(1.0);
   });
 
   it("traces closed human body contours via Marching Squares and isolates from noisy background", () => {
@@ -230,6 +245,106 @@ describe("Adaptive Polyline Extractor & Presets", () => {
     expect(simplified.length).toBe(2);
     expect(simplified[0]).toEqual(dense[0]);
     expect(simplified[1]).toEqual(dense[dense.length - 1]);
+  });
+
+  it("thins multi-pixel strokes to 1-pixel centerlines and preserves sharp corners during spline smoothing", () => {
+    // 5px thick horizontal stroke -> thinned to ~1px centerline
+    const w = 32;
+    const h = 24;
+    const thick = new Uint8Array(w * h);
+    for (let y = 10; y <= 14; y++) {
+      for (let x = 4; x < 28; x++) {
+        thick[y * w + x] = 1;
+      }
+    }
+    const thinned = thinBinaryImage(thick, w, h, 12);
+    let colCount = 0;
+    for (let y = 0; y < h; y++) {
+      if (thinned[y * w + 16] === 1) colCount++;
+    }
+    expect(colCount).toBe(1);
+
+    // L-shaped sharp 90-degree corner stays exact after corner-preserving Catmull-Rom smoothing
+    const sharpL = smoothCornerPreservingSpline(
+      {
+        points: [
+          { x: 0, y: 0 },
+          { x: 5, y: 0.2 },
+          { x: 10, y: 0 },
+          { x: 10, y: 10 },
+        ],
+        closed: false,
+        role: "detail",
+      },
+      3,
+      50
+    );
+    expect(sharpL.points.some((p) => p.x === 10 && p.y === 0)).toBe(true);
+    expect(sharpL.points.length).toBeGreaterThan(4);
+  });
+
+  it("suppresses raw noise inside detected face ovals and emits clean face-detail curves", () => {
+    const w = 96;
+    const h = 96;
+    const data = new Uint8ClampedArray(w * h * 4).fill(255);
+    // Draw noisy checkerboard inside face region [36..60, 24..56]
+    for (let y = 24; y < 56; y++) {
+      for (let x = 36; x < 60; x++) {
+        if ((x + y) % 3 === 0) {
+          const idx = (y * w + x) * 4;
+          data[idx] = data[idx + 1] = data[idx + 2] = 20;
+        }
+      }
+    }
+    const mask = new Float32Array(w * h);
+    for (let y = 16; y < 88; y++) {
+      for (let x = 24; x < 72; x++) mask[y * w + x] = 0.95;
+    }
+
+    const face: FaceFeatureRegion = {
+      oval: [
+        { x: 0.35, y: 0.22 },
+        { x: 0.65, y: 0.22 },
+        { x: 0.65, y: 0.6 },
+        { x: 0.35, y: 0.6 },
+      ],
+      center: { x: 0.5, y: 0.41 },
+      width: 0.3,
+      height: 0.38,
+      curves: [
+        {
+          points: [
+            { x: 0.42, y: 0.46 },
+            { x: 0.5, y: 0.5 },
+            { x: 0.58, y: 0.46 },
+          ],
+          closed: false,
+          role: "face-detail",
+        },
+      ],
+    };
+
+    const supp = rasterizeFaceSuppressionMask([face], w, h);
+    expect(supp[40 * w + 48]).toBe(1);
+    expect(supp[80 * w + 48]).toBe(0);
+
+    const extracted = extractPolylinesFromImage(
+      { width: w, height: h, data },
+      DEFAULT_OUTLINE_SETTINGS,
+      {
+        width: w,
+        height: h,
+        mask,
+        detected: true,
+        coverage: 0.4,
+        labels: ["person"],
+      },
+      [face]
+    );
+
+    const faceCurves = extracted.paths.filter((p) => p.role === "face-detail");
+    expect(faceCurves.length).toBe(1);
+    expect(faceCurves[0].points.length).toBeGreaterThan(3);
   });
 });
 

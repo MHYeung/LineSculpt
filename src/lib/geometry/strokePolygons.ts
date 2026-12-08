@@ -135,9 +135,11 @@ export function buildUnionedStrokePolygons(
     const radius =
       path.role === "body-contour"
         ? baseRadius * 1.15
-        : path.role === "bridge"
-          ? Math.max(0.35, baseRadius * 0.92)
-          : baseRadius;
+        : path.role === "face-detail"
+          ? Math.max(0.35, baseRadius * 0.68)
+          : path.role === "bridge"
+            ? Math.max(0.35, baseRadius * 0.8)
+            : Math.max(0.35, baseRadius * 0.88);
 
     for (let i = 1; i < path.points.length; i++) {
       capsules.push(

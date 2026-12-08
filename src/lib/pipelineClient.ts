@@ -7,6 +7,7 @@ import {
 import type { WorkerRequest, WorkerResponse } from "@/workers/pipeline.worker";
 import type { MultiPolygon } from "polygon-clipping";
 import type {
+  FaceFeatureRegion,
   OutlineSettings,
   PolylineSet,
   SubjectMaskData,
@@ -61,6 +62,8 @@ export class PipelineClient {
     data: Uint8ClampedArray;
     settings: OutlineSettings;
     subjectMask: SubjectMaskData | null;
+    faces: FaceFeatureRegion[];
+    applyBridges: boolean;
     widthMm: number;
     heightMm: number;
     strokeWidthMm: number;
@@ -70,14 +73,16 @@ export class PipelineClient {
       const extracted = extractPolylinesFromImage(
         { width: params.width, height: params.height, data: params.data },
         params.settings,
-        params.subjectMask
+        params.subjectMask,
+        params.faces
       );
-      return params.settings.connectIslands
+      return params.applyBridges
         ? connectPolylines(
             extracted,
             params.widthMm,
             params.heightMm,
-            params.strokeWidthMm
+            params.strokeWidthMm,
+            params.faces.map((f) => f.oval)
           )
         : extracted;
     }
@@ -95,6 +100,8 @@ export class PipelineClient {
         data: copy,
         settings: params.settings,
         subjectMask: params.subjectMask,
+        faces: params.faces,
+        applyBridges: params.applyBridges,
         widthMm: params.widthMm,
         heightMm: params.heightMm,
         strokeWidthMm: params.strokeWidthMm,

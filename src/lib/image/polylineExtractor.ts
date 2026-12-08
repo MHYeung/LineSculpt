@@ -1,5 +1,7 @@
+import { rasterizeFaceSuppressionMask } from "@/lib/image/faceLandmarks";
 import { resampleFloatMask } from "@/lib/image/subjectMask";
 import type {
+  FaceFeatureRegion,
   OutlineSettings,
   Point2D,
   PolylinePath,
@@ -15,30 +17,38 @@ export interface ImageBufferInput {
 
 export interface ResolvedExtractionParams {
   blurRadius: number;
+  xdogSigma: number;
   highPercentile: number;
+  minStrongResponse: number;
   lowRatio: number;
   simplification: number;
   minPathLength: number;
-  smoothingPasses: number;
+  splineSubdivisions: number;
+  cornerAngleDeg: number;
 }
 
 /**
  * Map the 2 simplified user sliders (detail 0..100, smoothness 0..100)
- * into tuned computer vision parameters.
+ * into tuned computer-vision and spline parameters scaled for the image size.
  */
 export function resolveExtractionParams(
-  settings: OutlineSettings
+  settings: OutlineSettings,
+  maxImageDim = 480
 ): ResolvedExtractionParams {
   const detail = Math.max(0, Math.min(100, settings.detail)) / 100;
   const smooth = Math.max(0, Math.min(100, settings.smoothness)) / 100;
+  const resScale = Math.max(0.75, maxImageDim / 480);
 
   return {
-    blurRadius: 0.5 + smooth * 1.9,
+    blurRadius: (0.6 + smooth * 1.4) * Math.sqrt(resScale),
+    xdogSigma: (1.2 + smooth * 1.1) * Math.sqrt(resScale),
     highPercentile: 0.94 - detail * 0.2, // 0.94 (minimal) -> 0.74 (detailed)
-    lowRatio: 0.42,
-    simplification: 0.7 + smooth * 3.5, // 0.7px -> 4.2px
-    minPathLength: Math.round(16 - detail * 11), // 16px -> 5px
-    smoothingPasses: smooth < 0.2 ? 0 : smooth < 0.65 ? 1 : 2,
+    minStrongResponse: 24 - detail * 14, // 24 (minimal: bold creases only) -> 10 (detailed)
+    lowRatio: 0.54,
+    simplification: (0.85 + smooth * 3.0) * resScale,
+    minPathLength: Math.round((20 - detail * 13) * resScale),
+    splineSubdivisions: smooth < 0.15 ? 1 : smooth < 0.55 ? 3 : 4,
+    cornerAngleDeg: 44 + smooth * 20, // 44° (very sharp) -> 64° (softer)
   };
 }
 
@@ -80,7 +90,7 @@ export function gaussianBlur(
   }
 
   const sigma = Math.max(0.4, radius);
-  const halfSize = Math.max(1, Math.min(8, Math.ceil(sigma * 2.5)));
+  const halfSize = Math.max(1, Math.min(10, Math.ceil(sigma * 2.5)));
   const kernelSize = halfSize * 2 + 1;
   const kernel = new Float32Array(kernelSize);
   let sum = 0;
@@ -139,6 +149,72 @@ export function resampleMask(
     targetWidth,
     targetHeight
   );
+}
+
+/**
+ * Remove tiny disconnected foreground islands (< minRatio of largest island area)
+ * so faint background bystanders never produce stray silhouette blobs or interior specks.
+ */
+function filterSmallMaskRegions(
+  field: Float32Array,
+  width: number,
+  height: number,
+  threshold: number,
+  minRatio = 0.04
+): Float32Array {
+  const len = width * height;
+  const labels = new Int32Array(len);
+  const sizes: number[] = [0]; // 1-indexed component sizes
+  const queue = new Int32Array(len);
+  let nextLabel = 1;
+  let maxArea = 0;
+
+  for (let i = 0; i < len; i++) {
+    if (field[i] < threshold || labels[i] !== 0) continue;
+    const lbl = nextLabel++;
+    let head = 0;
+    let tail = 0;
+    labels[i] = lbl;
+    queue[tail++] = i;
+
+    while (head < tail) {
+      const idx = queue[head++];
+      const x = idx % width;
+      const y = (idx - x) / width;
+
+      if (x > 0 && labels[idx - 1] === 0 && field[idx - 1] >= threshold) {
+        labels[idx - 1] = lbl;
+        queue[tail++] = idx - 1;
+      }
+      if (x + 1 < width && labels[idx + 1] === 0 && field[idx + 1] >= threshold) {
+        labels[idx + 1] = lbl;
+        queue[tail++] = idx + 1;
+      }
+      if (y > 0 && labels[idx - width] === 0 && field[idx - width] >= threshold) {
+        labels[idx - width] = lbl;
+        queue[tail++] = idx - width;
+      }
+      if (y + 1 < height && labels[idx + width] === 0 && field[idx + width] >= threshold) {
+        labels[idx + width] = lbl;
+        queue[tail++] = idx + width;
+      }
+    }
+
+    sizes.push(tail);
+    if (tail > maxArea) maxArea = tail;
+  }
+
+  if (nextLabel <= 2 || maxArea === 0) return field;
+
+  const minKeep = Math.max(40, Math.floor(maxArea * minRatio));
+  const out = new Float32Array(field);
+  for (let i = 0; i < len; i++) {
+    const lbl = labels[i];
+    if (lbl > 0 && sizes[lbl] < minKeep) {
+      out[i] = 0;
+    }
+  }
+  return out;
 }
 
 /**
@@ -232,7 +308,6 @@ export function traceMarchingSquaresContour(
 
       if (idx === 0 || idx === 15) continue;
 
-      // Edge points in original image pixel coords (subtract 1 for padding)
       const ox = x - 1;
       const oy = y - 1;
       const topPt = (): Point2D => ({ x: ox + interp(tl, tr), y: oy });
@@ -303,7 +378,6 @@ export function traceMarchingSquaresContour(
     }
   }
 
-  // Chain segments into closed loops / polylines via adjacency map
   const adj = new Map<string, number[]>();
   for (let i = 0; i < segments.length; i++) {
     const s = segments[i];
@@ -351,7 +425,7 @@ export function traceMarchingSquaresContour(
 
     const closed = curKey === startKey && pts.length >= 4;
     if (closed && pts.length > 3) {
-      pts.pop(); // remove duplicate closing vertex
+      pts.pop();
     }
     paths.push({ points: pts, closed, role: "body-contour" });
   }
@@ -360,20 +434,102 @@ export function traceMarchingSquaresContour(
 }
 
 /**
- * Percentile-adaptive Canny edge detection returning a binary edge map (0 or 1).
- * Optional `regionMask` restricts threshold statistics & edge hysteresis to foreground pixels.
+ * Zhang-Suen morphological thinning (skeletonization):
+ * collapses multi-pixel dark strokes into crisp 1-pixel single centerlines.
  */
-export function detectAdaptiveCannyEdges(
+export function thinBinaryImage(
+  src: Uint8Array,
+  width: number,
+  height: number,
+  maxIterations = 14
+): Uint8Array {
+  const img = new Uint8Array(src);
+  const toRemove: number[] = [];
+
+  for (let iter = 0; iter < maxIterations; iter++) {
+    let changed = false;
+
+    for (let step = 0; step < 2; step++) {
+      toRemove.length = 0;
+
+      for (let y = 1; y < height - 1; y++) {
+        const row = y * width;
+        for (let x = 1; x < width - 1; x++) {
+          const idx = row + x;
+          if (img[idx] === 0) continue;
+
+          const p2 = img[idx - width];
+          const p3 = img[idx - width + 1];
+          const p4 = img[idx + 1];
+          const p5 = img[idx + width + 1];
+          const p6 = img[idx + width];
+          const p7 = img[idx + width - 1];
+          const p8 = img[idx - 1];
+          const p9 = img[idx - width - 1];
+
+          const neighbors = p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9;
+          if (neighbors < 2 || neighbors > 6) continue;
+
+          const transitions =
+            (p2 === 0 && p3 === 1 ? 1 : 0) +
+            (p3 === 0 && p4 === 1 ? 1 : 0) +
+            (p4 === 0 && p5 === 1 ? 1 : 0) +
+            (p5 === 0 && p6 === 1 ? 1 : 0) +
+            (p6 === 0 && p7 === 1 ? 1 : 0) +
+            (p7 === 0 && p8 === 1 ? 1 : 0) +
+            (p8 === 0 && p9 === 1 ? 1 : 0) +
+            (p9 === 0 && p2 === 1 ? 1 : 0);
+
+          if (transitions !== 1) continue;
+
+          if (step === 0) {
+            if (p2 * p4 * p6 === 0 && p4 * p6 * p8 === 0) {
+              toRemove.push(idx);
+            }
+          } else {
+            if (p2 * p4 * p8 === 0 && p2 * p6 * p8 === 0) {
+              toRemove.push(idx);
+            }
+          }
+        }
+      }
+
+      if (toRemove.length > 0) {
+        changed = true;
+        for (let i = 0; i < toRemove.length; i++) {
+          img[toRemove[i]] = 0;
+        }
+      }
+    }
+
+    if (!changed) break;
+  }
+
+  return img;
+}
+
+/**
+ * Extended Difference of Gaussians (XDoG) dark-valley/crease detector
+ * followed by hysteresis linking and Zhang-Suen centerline thinning.
+ * Produces clean 1-pixel single centerlines instead of double-walled Canny loops.
+ */
+export function detectXDoGCenterlines(
   gray: Float32Array,
   width: number,
   height: number,
+  sigma: number,
   highPercentile: number,
   lowRatio: number,
-  regionMask?: Uint8Array
+  regionMask?: Uint8Array,
+  minStrongResponse = 14
 ): Uint8Array {
+  const gFine = gaussianBlur(gray, width, height, sigma);
+  // Wider coarse surround (2.5x) ensures thick vector strokes collapse cleanly into one single centerline
+  const gCoarse = gaussianBlur(gray, width, height, Math.min(9, sigma * 2.5));
+
   const len = width * height;
-  const mag = new Float32Array(len);
-  const dir = new Uint8Array(len);
+  const response = new Float32Array(len);
+  const activeVals: number[] = [];
 
   for (let y = 1; y < height - 1; y++) {
     const row = y * width;
@@ -381,87 +537,35 @@ export function detectAdaptiveCannyEdges(
       const idx = row + x;
       if (regionMask && regionMask[idx] === 0) continue;
 
-      const tl = gray[idx - width - 1];
-      const tc = gray[idx - width];
-      const tr = gray[idx - width + 1];
-      const ml = gray[idx - 1];
-      const mr = gray[idx + 1];
-      const bl = gray[idx + width - 1];
-      const bc = gray[idx + width];
-      const br = gray[idx + width + 1];
-
-      const gx = -tl + tr - 2 * ml + 2 * mr - bl + br;
-      const gy = -tl - 2 * tc - tr + bl + 2 * bc + br;
-      mag[idx] = Math.hypot(gx, gy) * 0.25;
-
-      let angle = (Math.atan2(gy, gx) * 180) / Math.PI;
-      if (angle < 0) angle += 180;
-
-      if (angle < 22.5 || angle >= 157.5) dir[idx] = 0;
-      else if (angle < 67.5) dir[idx] = 1;
-      else if (angle < 112.5) dir[idx] = 2;
-      else dir[idx] = 3;
-    }
-  }
-
-  // Non-maximum suppression
-  const nms = new Float32Array(len);
-  const nonZeroMags: number[] = [];
-
-  for (let y = 1; y < height - 1; y++) {
-    const row = y * width;
-    for (let x = 1; x < width - 1; x++) {
-      const idx = row + x;
-      const m = mag[idx];
-      if (m <= 1.5) continue;
-
-      let n1 = 0;
-      let n2 = 0;
-      switch (dir[idx]) {
-        case 0:
-          n1 = mag[idx - 1];
-          n2 = mag[idx + 1];
-          break;
-        case 1:
-          n1 = mag[idx + width + 1];
-          n2 = mag[idx - width - 1];
-          break;
-        case 2:
-          n1 = mag[idx - width];
-          n2 = mag[idx + width];
-          break;
-        case 3:
-          n1 = mag[idx + width - 1];
-          n2 = mag[idx - width + 1];
-          break;
-      }
-
-      if (m >= n1 && m >= n2) {
-        nms[idx] = m;
-        nonZeroMags.push(m);
+      // Positive where fine luminance is darker than local surround (dark lines, creases, shadow edges)
+      const dog = gCoarse[idx] - 0.99 * gFine[idx];
+      if (dog > 2.5) {
+        response[idx] = dog;
+        activeVals.push(dog);
       }
     }
   }
 
-  if (nonZeroMags.length === 0) return new Uint8Array(len);
+  if (activeVals.length === 0) return new Uint8Array(len);
 
-  nonZeroMags.sort((a, b) => a - b);
+  activeVals.sort((a, b) => a - b);
   const pIdx = Math.min(
-    nonZeroMags.length - 1,
-    Math.max(0, Math.floor(nonZeroMags.length * highPercentile))
+    activeVals.length - 1,
+    Math.max(0, Math.floor(activeVals.length * highPercentile))
   );
-  const hi = Math.max(12, Math.min(135, nonZeroMags[pIdx]));
-  const lo = Math.max(5, hi * lowRatio);
+  const hi = Math.max(minStrongResponse, Math.min(58, activeVals[pIdx]));
+  const lo = Math.max(minStrongResponse * 0.45, hi * lowRatio);
 
-  const edges = new Uint8Array(len);
+  const state = new Uint8Array(len);
   const queue: number[] = [];
 
   for (let i = 0; i < len; i++) {
-    if (nms[i] >= hi) {
-      edges[i] = 2;
+    const v = response[i];
+    if (v >= hi) {
+      state[i] = 2;
       queue.push(i);
-    } else if (nms[i] >= lo) {
-      edges[i] = 1;
+    } else if (v >= lo) {
+      state[i] = 1;
     }
   }
 
@@ -479,19 +583,20 @@ export function detectAdaptiveCannyEdges(
         const nx = x + dx;
         if (nx <= 0 || nx >= width - 1) continue;
         const nIdx = ny * width + nx;
-        if (edges[nIdx] === 1) {
-          edges[nIdx] = 2;
+        if (state[nIdx] === 1) {
+          state[nIdx] = 2;
           queue.push(nIdx);
         }
       }
     }
   }
 
-  const result = new Uint8Array(len);
+  const binary = new Uint8Array(len);
   for (let i = 0; i < len; i++) {
-    if (edges[i] === 2) result[i] = 1;
+    binary[i] = state[i] === 2 ? 1 : 0;
   }
-  return result;
+
+  return thinBinaryImage(binary, width, height, 22);
 }
 
 const NEIGHBOR_OFFSETS: ReadonlyArray<readonly [number, number]> = [
@@ -506,7 +611,7 @@ const NEIGHBOR_OFFSETS: ReadonlyArray<readonly [number, number]> = [
 ];
 
 /**
- * Trace 8-connected pixels from a binary edge map into ordered polylines.
+ * Trace 8-connected pixels from a binary 1-pixel edge map into ordered polylines.
  */
 export function traceEdgePolylines(
   edgeMap: Uint8Array,
@@ -688,43 +793,187 @@ function simplifyPath(path: PolylinePath, epsilon: number): PolylinePath {
 }
 
 /**
- * Chaikin corner-cutting smoothing while keeping open endpoints anchored.
+ * Light pre-simplification de-staircasing (weighted Laplacian) on raw pixel-traced paths
+ * so 1-pixel staircase steps don't bias RDP vertices.
  */
-export function smoothChaikin(
-  path: PolylinePath,
-  passes: number
-): PolylinePath {
+function deStaircasePolyline(path: PolylinePath, passes = 2): PolylinePath {
   let pts = path.points;
-  if (passes <= 0 || pts.length < 3) return path;
+  const n = pts.length;
+  if (passes <= 0 || n < 5) return path;
 
-  for (let pass = 0; pass < passes; pass++) {
-    if (pts.length > 4000) break;
-    const next: Point2D[] = [];
-    if (path.closed) {
-      for (let i = 0; i < pts.length; i++) {
-        const p0 = pts[i];
-        const p1 = pts[(i + 1) % pts.length];
-        next.push(
-          { x: 0.75 * p0.x + 0.25 * p1.x, y: 0.75 * p0.y + 0.25 * p1.y },
-          { x: 0.25 * p0.x + 0.75 * p1.x, y: 0.25 * p0.y + 0.75 * p1.y }
-        );
+  for (let p = 0; p < passes; p++) {
+    const next: Point2D[] = new Array(n);
+    for (let i = 0; i < n; i++) {
+      if (!path.closed && (i === 0 || i === n - 1)) {
+        next[i] = pts[i];
+        continue;
       }
-    } else {
-      next.push(pts[0]);
-      for (let i = 0; i < pts.length - 1; i++) {
-        const p0 = pts[i];
-        const p1 = pts[i + 1];
-        next.push(
-          { x: 0.75 * p0.x + 0.25 * p1.x, y: 0.75 * p0.y + 0.25 * p1.y },
-          { x: 0.25 * p0.x + 0.75 * p1.x, y: 0.25 * p0.y + 0.75 * p1.y }
-        );
-      }
-      next.push(pts[pts.length - 1]);
+      const prev = pts[(i - 1 + n) % n];
+      const cur = pts[i];
+      const fwd = pts[(i + 1) % n];
+      next[i] = {
+        x: 0.25 * prev.x + 0.5 * cur.x + 0.25 * fwd.x,
+        y: 0.25 * prev.y + 0.5 * cur.y + 0.25 * fwd.y,
+      };
     }
     pts = next;
   }
 
   return { ...path, points: pts };
+}
+
+function turningAngleDeg(prev: Point2D, cur: Point2D, next: Point2D): number {
+  const v1x = cur.x - prev.x;
+  const v1y = cur.y - prev.y;
+  const v2x = next.x - cur.x;
+  const v2y = next.y - cur.y;
+  const l1 = Math.hypot(v1x, v1y);
+  const l2 = Math.hypot(v2x, v2y);
+  if (l1 < 1e-6 || l2 < 1e-6) return 0;
+  const cos = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (l1 * l2)));
+  return (Math.acos(cos) * 180) / Math.PI;
+}
+
+function evalCentripetalCatmullRomSegment(
+  p0: Point2D,
+  p1: Point2D,
+  p2: Point2D,
+  p3: Point2D,
+  t: number
+): Point2D {
+  const alpha = 0.5;
+  const distPow = (a: Point2D, b: Point2D) =>
+    Math.max(1e-4, Math.pow(Math.hypot(b.x - a.x, b.y - a.y), alpha));
+
+  const t0 = 0;
+  const t1 = t0 + distPow(p0, p1);
+  const t2 = t1 + distPow(p1, p2);
+  const t3 = t2 + distPow(p2, p3);
+
+  const u = t1 + (t2 - t1) * t;
+
+  const lerpPt = (a: Point2D, b: Point2D, ta: number, tb: number): Point2D => {
+    const denom = tb - ta;
+    if (Math.abs(denom) < 1e-8) return a;
+    const w = (u - ta) / denom;
+    return { x: a.x + (b.x - a.x) * w, y: a.y + (b.y - a.y) * w };
+  };
+
+  const a1 = lerpPt(p0, p1, t0, t1);
+  const a2 = lerpPt(p1, p2, t1, t2);
+  const a3 = lerpPt(p2, p3, t2, t3);
+
+  const b1 = lerpPt(a1, a2, t0, t2);
+  const b2 = lerpPt(a2, a3, t1, t3);
+
+  return lerpPt(b1, b2, t1, t2);
+}
+
+function sampleOpenCatmullRom(
+  pts: Point2D[],
+  subdivisions: number
+): Point2D[] {
+  const n = pts.length;
+  if (n <= 2 || subdivisions <= 1) return pts;
+
+  const out: Point2D[] = [pts[0]];
+  for (let i = 0; i < n - 1; i++) {
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p0 =
+      i > 0
+        ? pts[i - 1]
+        : { x: p1.x + (p1.x - p2.x), y: p1.y + (p1.y - p2.y) };
+    const p3 =
+      i + 2 < n
+        ? pts[i + 2]
+        : { x: p2.x + (p2.x - p1.x), y: p2.y + (p2.y - p1.y) };
+
+    for (let s = 1; s <= subdivisions; s++) {
+      out.push(evalCentripetalCatmullRomSegment(p0, p1, p2, p3, s / subdivisions));
+    }
+  }
+  return out;
+}
+
+/**
+ * Corner-preserving centripetal Catmull-Rom spline smoothing:
+ * keeps sharp turning points (> cornerAngleDeg) crisp while fitting silky smooth
+ * curves across organic segments (hair, shoulders, cheeks, smiles).
+ */
+export function smoothCornerPreservingSpline(
+  path: PolylinePath,
+  subdivisions = 3,
+  cornerAngleDeg = 52
+): PolylinePath {
+  const pts = path.points;
+  const n = pts.length;
+  if (subdivisions <= 1 || n < 3) return path;
+
+  if (!path.closed) {
+    const splitIndices: number[] = [0];
+    for (let i = 1; i < n - 1; i++) {
+      if (turningAngleDeg(pts[i - 1], pts[i], pts[i + 1]) >= cornerAngleDeg) {
+        splitIndices.push(i);
+      }
+    }
+    splitIndices.push(n - 1);
+
+    const out: Point2D[] = [];
+    for (let k = 0; k < splitIndices.length - 1; k++) {
+      const chain = pts.slice(splitIndices[k], splitIndices[k + 1] + 1);
+      const sampled = sampleOpenCatmullRom(chain, subdivisions);
+      if (k > 0) sampled.shift();
+      out.push(...sampled);
+    }
+    return { ...path, points: out };
+  }
+
+  // Closed loop: find sharp corners around the ring
+  const cornerIndices: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const prev = pts[(i - 1 + n) % n];
+    const cur = pts[i];
+    const next = pts[(i + 1) % n];
+    if (turningAngleDeg(prev, cur, next) >= cornerAngleDeg) {
+      cornerIndices.push(i);
+    }
+  }
+
+  if (cornerIndices.length === 0) {
+    // Fully smooth closed curve
+    const out: Point2D[] = [];
+    for (let i = 0; i < n; i++) {
+      const p0 = pts[(i - 1 + n) % n];
+      const p1 = pts[i];
+      const p2 = pts[(i + 1) % n];
+      const p3 = pts[(i + 2) % n];
+      for (let s = 0; s < subdivisions; s++) {
+        out.push(evalCentripetalCatmullRomSegment(p0, p1, p2, p3, s / subdivisions));
+      }
+    }
+    return { ...path, points: out };
+  }
+
+  // Split closed ring at sharp corners so corners remain crisp
+  const out: Point2D[] = [];
+  for (let k = 0; k < cornerIndices.length; k++) {
+    const startIdx = cornerIndices[k];
+    const endIdx = cornerIndices[(k + 1) % cornerIndices.length];
+    const chain: Point2D[] = [];
+    let cur = startIdx;
+    while (true) {
+      chain.push(pts[cur]);
+      if (cur === endIdx && chain.length > 1) break;
+      cur = (cur + 1) % n;
+      if (chain.length > n + 1) break;
+    }
+    const sampled = sampleOpenCatmullRom(chain, subdivisions);
+    // Drop last vertex to avoid duplicating the next corner
+    sampled.pop();
+    out.push(...sampled);
+  }
+  return { ...path, points: out };
 }
 
 function pathPixelLength(path: PolylinePath): number {
@@ -743,28 +992,61 @@ function pathPixelLength(path: PolylinePath): number {
   return length;
 }
 
+function isFaceInsideSubjectMask(
+  face: FaceFeatureRegion,
+  mask: Float32Array,
+  width: number,
+  height: number
+): boolean {
+  const cx = Math.max(0, Math.min(width - 1, Math.round(face.center.x * (width - 1))));
+  const cy = Math.max(0, Math.min(height - 1, Math.round(face.center.y * (height - 1))));
+  const r = Math.max(2, Math.round(Math.min(width, height) * 0.015));
+  let hits = 0;
+  let total = 0;
+  for (let dy = -r; dy <= r; dy++) {
+    const ny = cy + dy;
+    if (ny < 0 || ny >= height) continue;
+    for (let dx = -r; dx <= r; dx++) {
+      const nx = cx + dx;
+      if (nx < 0 || nx >= width) continue;
+      total++;
+      if (mask[ny * width + nx] >= 0.4) hits++;
+    }
+  }
+  return total > 0 && hits / total >= 0.35;
+}
+
 /**
- * Full subject-aware, adaptive polyline extraction from RGBA ImageData
+ * Full subject-aware & face-aware polyline extraction from RGBA ImageData
  * into normalized [0..1] coordinates.
  */
 export function extractPolylinesFromImage(
   image: ImageBufferInput,
   settings: OutlineSettings,
-  subjectMask?: SubjectMaskData | null
+  subjectMask?: SubjectMaskData | null,
+  faces?: FaceFeatureRegion[] | null
 ): PolylineSet {
   const { width, height, data } = image;
-  const params = resolveExtractionParams(settings);
+  const maxDim = Math.max(width, height);
+  const params = resolveExtractionParams(settings, maxDim);
   const rawGray = rgbaToGrayscale(data, width, height, settings.invert);
-  const blurred = gaussianBlur(rawGray, width, height, params.blurRadius);
 
   const useSubjectIsolation = Boolean(subjectMask && subjectMask.detected);
 
   let rawPaths: PolylinePath[] = [];
+  let activeFaces: FaceFeatureRegion[] = [];
 
   if (useSubjectIsolation && subjectMask) {
-    // 1. Smooth confidence field and trace unbroken subject silhouettes via Marching Squares
+    // 1. Smooth confidence field, drop tiny background specks, and trace unbroken silhouettes via Marching Squares
     const resampled = resampleMask(subjectMask, width, height);
-    const smoothedMask = gaussianBlur(resampled, width, height, 1.5);
+    const maskBlur = Math.max(1.4, (maxDim / 480) * 1.6);
+    const smoothedMask = filterSmallMaskRegions(
+      gaussianBlur(resampled, width, height, maskBlur),
+      width,
+      height,
+      0.5,
+      0.04
+    );
     const bodyContours = traceMarchingSquaresContour(
       smoothedMask,
       width,
@@ -772,30 +1054,77 @@ export function extractPolylinesFromImage(
       0.5
     );
 
-    // 2. Trace interior features strictly inside the eroded subject mask (avoid double-tracing border)
-    const erodedMask = erodeBinaryMask(smoothedMask, width, height, 0.5, 3);
+    // Filter faces to only those inside the active subject mask (excludes background bystanders)
+    if (faces && faces.length > 0) {
+      activeFaces = faces.filter((f) =>
+        isFaceInsideSubjectMask(f, smoothedMask, width, height)
+      );
+    }
+
+    // 2. Build interior region mask: eroded subject mask MINUS detected face ovals
+    const erodeRadius = Math.max(3, Math.round((maxDim / 480) * 3.5));
+    const erodedMask = erodeBinaryMask(
+      smoothedMask,
+      width,
+      height,
+      0.5,
+      erodeRadius
+    );
+    const faceSuppression = rasterizeFaceSuppressionMask(
+      activeFaces,
+      width,
+      height
+    );
+    const interiorMask = new Uint8Array(width * height);
+    for (let i = 0; i < interiorMask.length; i++) {
+      interiorMask[i] = erodedMask[i] === 1 && faceSuppression[i] === 0 ? 1 : 0;
+    }
+
+    // 3. Extract sharp 1-pixel XDoG centerlines inside non-face body regions (hair, collars, straps, clothes)
     const detailEdgeMap =
       settings.detail > 6
-        ? detectAdaptiveCannyEdges(
-            blurred,
+        ? detectXDoGCenterlines(
+            rawGray,
             width,
             height,
+            params.xdogSigma,
             params.highPercentile,
             params.lowRatio,
-            erodedMask
+            interiorMask,
+            params.minStrongResponse
           )
         : new Uint8Array(width * height);
     const interiorPaths = traceEdgePolylines(detailEdgeMap, width, height);
 
     rawPaths = [...bodyContours, ...interiorPaths];
   } else {
-    // Auto-fallback for landscapes, logos, objects, or Full Image mode
-    const edgeMap = detectAdaptiveCannyEdges(
-      blurred,
+    // Full image or auto-fallback for logos, landscapes, and objects
+    if (faces && faces.length > 0 && settings.subjectMode !== "full") {
+      activeFaces = faces;
+    }
+    const faceSuppression =
+      activeFaces.length > 0
+        ? rasterizeFaceSuppressionMask(activeFaces, width, height)
+        : null;
+    const regionMask = faceSuppression
+      ? (() => {
+          const m = new Uint8Array(width * height);
+          for (let i = 0; i < m.length; i++) {
+            m[i] = faceSuppression[i] === 0 ? 1 : 0;
+          }
+          return m;
+        })()
+      : undefined;
+
+    const edgeMap = detectXDoGCenterlines(
+      rawGray,
       width,
       height,
+      params.xdogSigma,
       params.highPercentile,
-      params.lowRatio
+      params.lowRatio,
+      regionMask,
+      params.minStrongResponse
     );
     rawPaths = traceEdgePolylines(edgeMap, width, height);
   }
@@ -809,26 +1138,57 @@ export function extractPolylinesFromImage(
 
   for (const rawPath of rawPaths) {
     if (rawPath.points.length < 2) continue;
-    // Keep subject contours unless tiny speck
-    const minReq = rawPath.role === "body-contour" ? Math.max(8, minLen) : minLen;
+    const minReq =
+      rawPath.role === "body-contour" ? Math.max(8, minLen) : minLen;
     if (pathPixelLength(rawPath) < minReq) continue;
 
-    let processed = simplifyPath(rawPath, params.simplification);
-    if (params.smoothingPasses > 0) {
-      processed = smoothChaikin(processed, params.smoothingPasses);
-    }
-    if (processed.points.length < 2) continue;
+    // De-staircase raw pixel chain before RDP, then apply corner-preserving Catmull-Rom smoothing
+    const deStaircased = deStaircasePolyline(
+      rawPath,
+      rawPath.role === "body-contour" ? 3 : 2
+    );
+    const simplified = simplifyPath(deStaircased, params.simplification);
+    const smoothed = smoothCornerPreservingSpline(
+      simplified,
+      params.splineSubdivisions,
+      params.cornerAngleDeg
+    );
+    if (smoothed.points.length < 2) continue;
 
-    const normPoints = processed.points.map((pt) => ({
+    const normPoints = smoothed.points.map((pt) => ({
       x: Math.max(0, Math.min(1, pt.x / normW)),
       y: Math.max(0, Math.min(1, pt.y / normH)),
     }));
     totalVertices += normPoints.length;
     normalizedPaths.push({
       points: normPoints,
-      closed: processed.closed,
-      role: processed.role ?? "detail",
+      closed: smoothed.closed,
+      role: smoothed.role ?? "detail",
     });
+  }
+
+  // 4. Emit silky-smooth anatomical face curves from FaceLandmarker
+  if (activeFaces.length > 0 && settings.detail >= 12) {
+    for (const face of activeFaces) {
+      const curveCount = face.curves.length;
+      for (let ci = 0; ci < curveCount; ci++) {
+        // In Minimal preset (detail < 32), omit the last lower-jaw curve for ultra-clean portraits
+        if (settings.detail < 32 && ci === curveCount - 1) continue;
+        const curve = face.curves[ci];
+        if (curve.points.length < 2) continue;
+        const smoothCurve = smoothCornerPreservingSpline(curve, 3, 62);
+        const clampedPts = smoothCurve.points.map((pt) => ({
+          x: Math.max(0, Math.min(1, pt.x)),
+          y: Math.max(0, Math.min(1, pt.y)),
+        }));
+        totalVertices += clampedPts.length;
+        normalizedPaths.push({
+          points: clampedPts,
+          closed: smoothCurve.closed,
+          role: "face-detail",
+        });
+      }
+    }
   }
 
   return {

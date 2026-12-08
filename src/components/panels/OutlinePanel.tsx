@@ -9,6 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { SAMPLE_ARTWORKS } from "@/lib/samples";
 import {
   OUTLINE_PRESETS,
+  type BaseType,
   type OutlinePreset,
   type OutlineSettings,
   type PolylineSet,
@@ -17,6 +18,7 @@ import {
 
 interface OutlinePanelProps {
   settings: OutlineSettings;
+  baseType: BaseType;
   onChange: (next: OutlineSettings) => void;
   onUploadFile: (file: File) => void;
   onSelectSample: (sampleId: string) => void;
@@ -25,6 +27,8 @@ interface OutlinePanelProps {
   polylineSet: PolylineSet | null;
   isSegmenting: boolean;
   isPickingSubject: boolean;
+  pickMode: boolean;
+  onTogglePickMode: () => void;
   detectedLabels: string[];
   userPickCount: number;
   onClearPicks: () => void;
@@ -75,6 +79,7 @@ const SUBJECT_MODES: Array<{ value: SubjectMode; label: string }> = [
 
 export function OutlinePanel({
   settings,
+  baseType,
   onChange,
   onUploadFile,
   onSelectSample,
@@ -83,6 +88,8 @@ export function OutlinePanel({
   polylineSet,
   isSegmenting,
   isPickingSubject,
+  pickMode,
+  onTogglePickMode,
   detectedLabels,
   userPickCount,
   onClearPicks,
@@ -231,19 +238,32 @@ export function OutlinePanel({
 
       {/* Subject Focus & Connectivity */}
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#6f6870]">
             Subject Focus
           </span>
-          {userPickCount > 0 && (
+          <div className="flex items-center gap-2.5 text-[11px]">
             <button
               type="button"
-              onClick={onClearPicks}
-              className="cursor-pointer border-b border-[#c5cabb] text-[11px] text-[#392d37] transition-colors hover:border-[#392d37]"
+              onClick={onTogglePickMode}
+              className={`cursor-pointer border-b transition-colors ${
+                pickMode
+                  ? "border-[#392d37] font-medium text-[#392d37]"
+                  : "border-transparent text-[#6f6870] hover:border-[#c5cabb] hover:text-[#392d37]"
+              }`}
             >
-              Clear picks ({userPickCount})
+              {pickMode ? "Done picking" : "+ Pick subject"}
             </button>
-          )}
+            {userPickCount > 0 && (
+              <button
+                type="button"
+                onClick={onClearPicks}
+                className="cursor-pointer border-b border-[#c5cabb] text-[#392d37] transition-colors hover:border-[#392d37]"
+              >
+                Clear ({userPickCount})
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="grid grid-cols-3 border-b border-[#c5cabb]">
@@ -268,14 +288,16 @@ export function OutlinePanel({
 
         <p className="text-[11px] leading-relaxed text-[#6f6870]">
           {isSegmenting
-            ? "Scanning for people & pets..."
+            ? "Scanning for people, faces & pets..."
             : isPickingSubject
               ? "Adding clicked subject..."
-              : settings.subjectMode === "full" && userPickCount === 0
-                ? "Tracing full image. Click any pet or object in 2D view to isolate it."
-                : activeLabels.length > 0
-                  ? `Detected: ${activeLabels.join(", ")} · click 2D preview to add more.`
-                  : "No subject isolated — click any pet or object in 2D view to add."}
+              : pickMode
+                ? "Pick mode active — click a pet or object on 2D preview (click a dot to remove)."
+                : settings.subjectMode === "full" && userPickCount === 0
+                  ? "Tracing full image."
+                  : activeLabels.length > 0
+                    ? `Detected: ${activeLabels.join(", ")}. Use + Pick subject to add pets or objects.`
+                    : "No subject isolated — tracing full image."}
         </p>
 
         <div className="flex items-start justify-between gap-3">
@@ -287,11 +309,13 @@ export function OutlinePanel({
               Connect islands
             </Label>
             <p className="text-[11px] text-[#6f6870]">
-              {settings.connectIslands
-                ? polylineSet && polylineSet.bridgeCount > 0
-                  ? `Bridged ${polylineSet.bridgeCount} floating part${polylineSet.bridgeCount === 1 ? "" : "s"} into 1 mesh`
-                  : "Single continuous printable polyline"
-                : "Allow disconnected floating islands"}
+              {baseType === "flat-plate"
+                ? "Held by flat backing plate (bridges auto-apply in Upright Stand)"
+                : settings.connectIslands
+                  ? polylineSet && polylineSet.bridgeCount > 0
+                    ? `Bridged ${polylineSet.bridgeCount} floating part${polylineSet.bridgeCount === 1 ? "" : "s"} into 1 mesh`
+                    : "Single continuous printable polyline"
+                  : "Allow disconnected floating islands"}
             </p>
           </div>
           <Switch

@@ -129,6 +129,7 @@ export function StudioApp() {
   const [subjectBundle, setSubjectBundle] =
     useState<SubjectSegmentationBundle | null>(null);
   const [userPicks, setUserPicks] = useState<UserSubjectPick[]>([]);
+  const [pickMode, setPickMode] = useState<boolean>(false);
   const [isSegmenting, setIsSegmenting] = useState<boolean>(false);
   const [isPickingSubject, setIsPickingSubject] = useState<boolean>(false);
 
@@ -258,6 +259,7 @@ export function StudioApp() {
           setLoadError(null);
           setSubjectBundle(null);
           setUserPicks([]);
+          setPickMode(false);
           setSourceCanvas(canvas);
           setSourceBuffer(buffer);
           setActiveSampleId(sampleId);
@@ -329,7 +331,11 @@ export function StudioApp() {
     [sourceCanvas]
   );
 
-  // Stage 0: Cached local multi-subject segmentation (human + pets) per loaded image
+  const handleRemovePickIndex = useCallback((index: number) => {
+    setUserPicks((prev) => prev.filter((_, i) => i !== index));
+  }, []);
+
+  // Stage 0: Cached local multi-subject segmentation (human + pets + faces) per loaded image
   useEffect(() => {
     if (!sourceCanvas) return;
     const seq = ++segSeqRef.current;
@@ -355,7 +361,10 @@ export function StudioApp() {
     return () => clearTimeout(timer);
   }, [sourceCanvas]);
 
-  // Stage 1: Image + Composed Subject Mask -> Connected Polylines (Web Worker)
+  // Stage 1: Image + Composed Subject Mask + Face Landmarks -> Connected Polylines (Web Worker)
+  const applyBridges =
+    outline.connectIslands && base.baseType === "standing-base";
+
   useEffect(() => {
     if (!sourceBuffer) return;
     const seq = ++extractSeqRef.current;
@@ -369,6 +378,8 @@ export function StudioApp() {
           data: sourceBuffer.data,
           settings: outline,
           subjectMask: activeSubjectMask,
+          faces: subjectBundle?.faces ?? [],
+          applyBridges,
           widthMm: dimensions.widthMm,
           heightMm: dimensions.heightMm,
           strokeWidthMm: dimensions.strokeWidthMm,
@@ -392,6 +403,8 @@ export function StudioApp() {
     sourceBuffer,
     outline,
     activeSubjectMask,
+    subjectBundle,
+    applyBridges,
     dimensions.widthMm,
     dimensions.heightMm,
     dimensions.strokeWidthMm,
@@ -613,6 +626,7 @@ export function StudioApp() {
               <TabsContent value="outline" className="mt-0">
                 <OutlinePanel
                   settings={outline}
+                  baseType={base.baseType}
                   onChange={setOutline}
                   onUploadFile={handleUploadFile}
                   onSelectSample={handleSelectSample}
@@ -621,6 +635,8 @@ export function StudioApp() {
                   polylineSet={polylineSet}
                   isSegmenting={isSegmenting}
                   isPickingSubject={isPickingSubject}
+                  pickMode={pickMode}
+                  onTogglePickMode={() => setPickMode((v) => !v)}
                   detectedLabels={subjectBundle?.detectedLabels ?? []}
                   userPickCount={userPicks.length}
                   onClearPicks={() => setUserPicks([])}
@@ -686,8 +702,11 @@ export function StudioApp() {
                   sourceCanvas={sourceCanvas}
                   subjectMask={activeSubjectMask}
                   pickPoints={pickPoints}
+                  pickMode={pickMode}
                   isPickingSubject={isPickingSubject}
+                  onTogglePickMode={() => setPickMode((v) => !v)}
                   onPickSubjectPoint={handlePickSubjectPoint}
+                  onRemovePickIndex={handleRemovePickIndex}
                   polylineSet={polylineSet}
                   dimensions={dimensions}
                   artworkColor={colors.artworkColor}

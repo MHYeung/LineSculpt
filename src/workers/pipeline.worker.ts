@@ -6,6 +6,7 @@ import {
 } from "@/lib/geometry/strokePolygons";
 import type { MultiPolygon } from "polygon-clipping";
 import type {
+  FaceFeatureRegion,
   OutlineSettings,
   PolylineSet,
   SubjectMaskData,
@@ -20,6 +21,8 @@ export type WorkerRequest =
       data: Uint8ClampedArray;
       settings: OutlineSettings;
       subjectMask: SubjectMaskData | null;
+      faces: FaceFeatureRegion[];
+      applyBridges: boolean;
       widthMm: number;
       heightMm: number;
       strokeWidthMm: number;
@@ -60,14 +63,16 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
       const extracted = extractPolylinesFromImage(
         { width: msg.width, height: msg.height, data: msg.data },
         msg.settings,
-        msg.subjectMask
+        msg.subjectMask,
+        msg.faces
       );
-      const polylineSet = msg.settings.connectIslands
+      const polylineSet = msg.applyBridges
         ? connectPolylines(
             extracted,
             msg.widthMm,
             msg.heightMm,
-            msg.strokeWidthMm
+            msg.strokeWidthMm,
+            msg.faces.map((f) => f.oval)
           )
         : extracted;
 

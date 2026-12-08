@@ -15,8 +15,11 @@ interface Canvas2DPreviewProps {
   sourceCanvas: HTMLCanvasElement | null;
   subjectMask: SubjectMaskData | null;
   pickPoints: Point2D[];
+  pickMode: boolean;
   isPickingSubject: boolean;
+  onTogglePickMode: () => void;
   onPickSubjectPoint?: (normPt: Point2D) => void;
+  onRemovePickIndex?: (index: number) => void;
   polylineSet: PolylineSet | null;
   dimensions: DimensionSettings;
   artworkColor: string;
@@ -27,8 +30,11 @@ export function Canvas2DPreview({
   sourceCanvas,
   subjectMask,
   pickPoints,
+  pickMode,
   isPickingSubject,
+  onTogglePickMode,
   onPickSubjectPoint,
+  onRemovePickIndex,
   polylineSet,
   dimensions,
   artworkColor,
@@ -204,11 +210,13 @@ export function Canvas2DPreview({
 
           if (path.role === "body-contour") {
             ctx.lineWidth = basePx * 1.15;
+          } else if (path.role === "face-detail") {
+            ctx.lineWidth = Math.max(0.85, basePx * 0.68);
           } else if (path.role === "bridge") {
-            ctx.lineWidth = Math.max(0.8, basePx * 0.92);
-            ctx.globalAlpha = 0.88;
+            ctx.lineWidth = Math.max(0.8, basePx * 0.8);
+            ctx.globalAlpha = 0.85;
           } else {
-            ctx.lineWidth = basePx;
+            ctx.lineWidth = Math.max(0.9, basePx * 0.88);
           }
 
           ctx.beginPath();
@@ -317,11 +325,30 @@ export function Canvas2DPreview({
       draggingRef.current.button === 0;
     draggingRef.current.active = false;
 
-    if (wasClick && onPickSubjectPoint && containerRef.current && sheetBoxRef.current) {
+    if (
+      wasClick &&
+      pickMode &&
+      onPickSubjectPoint &&
+      containerRef.current &&
+      sheetBoxRef.current
+    ) {
       const rect = containerRef.current.getBoundingClientRect();
       const cx = e.clientX - rect.left;
       const cy = e.clientY - rect.top;
       const { left, top, drawW, drawH } = sheetBoxRef.current;
+
+      // Click an existing dot to remove that pick
+      if (onRemovePickIndex && pickPoints.length > 0) {
+        for (let i = 0; i < pickPoints.length; i++) {
+          const px = left + pickPoints[i].x * drawW;
+          const py = top + pickPoints[i].y * drawH;
+          if (Math.hypot(cx - px, cy - py) <= 10) {
+            onRemovePickIndex(i);
+            return;
+          }
+        }
+      }
+
       if (
         cx >= left &&
         cx <= left + drawW &&
@@ -349,7 +376,11 @@ export function Canvas2DPreview({
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
-      className="relative h-full w-full cursor-crosshair overflow-hidden select-none"
+      className={`relative h-full w-full overflow-hidden select-none ${
+        pickMode
+          ? "cursor-crosshair"
+          : "cursor-grab active:cursor-grabbing"
+      }`}
     >
       <canvas ref={canvasRef} className="block h-full w-full" />
 
@@ -377,12 +408,23 @@ export function Canvas2DPreview({
         {isProcessing && <span className="text-[#392d37]">· Tracing</span>}
       </div>
 
-      {/* Minimal borderless top-right click-to-add hint */}
-      {onPickSubjectPoint && (
-        <div className="pointer-events-none absolute top-3 right-4 hidden text-[11px] text-[#6f6870] sm:block whitespace-nowrap">
-          Click subject to add
-        </div>
-      )}
+      {/* Explicit Pick-subject mode toggle at top-right */}
+      <div
+        onPointerDown={(e) => e.stopPropagation()}
+        className="absolute top-2.5 right-4 flex items-center gap-2 text-[11px]"
+      >
+        <button
+          type="button"
+          onClick={onTogglePickMode}
+          className={`cursor-pointer border-b py-0.5 transition-colors whitespace-nowrap ${
+            pickMode
+              ? "border-[#392d37] font-medium text-[#392d37]"
+              : "border-transparent text-[#6f6870] hover:border-[#c5cabb] hover:text-[#392d37]"
+          }`}
+        >
+          {pickMode ? "Done picking" : "+ Pick subject"}
+        </button>
+      </div>
 
       {/* Minimal bottom controls */}
       <div

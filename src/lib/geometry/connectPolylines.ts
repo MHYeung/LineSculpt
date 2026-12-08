@@ -1,3 +1,4 @@
+import { pointInPolygon } from "@/lib/image/faceLandmarks";
 import type { Point2D, PolylinePath, PolylineSet } from "@/types/studio";
 
 interface MillimeterPath {
@@ -6,6 +7,16 @@ interface MillimeterPath {
   role: PolylinePath["role"];
 }
 
+function roleRadiusMm(
+  role: PolylinePath["role"],
+  strokeWidthMm: number
+): number {
+  const baseRadius = Math.max(0.15, strokeWidthMm / 2);
+  if (role === "body-contour") return baseRadius * 1.15;
+  if (role === "face-detail") return Math.max(0.35, baseRadius * 0.68);
+  if (role === "bridge") return Math.max(0.35, baseRadius * 0.8);
+  return Math.max(0.35, baseRadius * 0.88);
+}
 function distSq(a: Point2D, b: Point2D): number {
   const dx = a.x - b.x;
   const dy = a.y - b.y;
@@ -129,8 +140,15 @@ function stitchNearbyEndpoints(
       for (let j = i + 1; j < working.length; j++) {
         const pj = working[j];
         if (pj.closed || pj.points.length < 2) continue;
-        // Do not merge different semantic roles into one path
-        if (pi.role === "body-contour" || pj.role === "body-contour") continue;
+        // Do not merge body contours or delicate facial features together
+        if (
+          pi.role === "body-contour" ||
+          pj.role === "body-contour" ||
+          pi.role === "face-detail" ||
+          pj.role === "face-detail"
+        ) {
+          continue;
+        }
 
         const iStart = pi.points[0];
         const iEnd = pi.points[pi.points.length - 1];
@@ -173,9 +191,9 @@ function stitchNearbyEndpoints(
     }
   }
 
-  // Close open curves whose own endpoints nearly meet
+  // Close open curves whose own endpoints nearly meet (preserve open facial arcs)
   for (const p of working) {
-    if (!p.closed && p.points.length >= 4) {
+    if (!p.closed && p.role !== "face-detail" && p.points.length >= 4) {
       const d2 = distSq(p.points[0], p.points[p.points.length - 1]);
       if (d2 <= maxGapSq) {
         p.closed = true;
@@ -189,13 +207,14 @@ function stitchNearbyEndpoints(
 /**
  * Connect all disconnected polyline islands into one continuous printable network
  * using micro-gap stitching followed by Prim's Minimum Spanning Tree (MST)
- * over closest point-to-segment pairs.
+ * over closest point-to-segment pairs (with optional face-oval avoidance penalty).
  */
 export function connectPolylines(
   polylineSet: PolylineSet,
   widthMm: number,
   heightMm: number,
-  strokeWidthMm: number
+  strokeWidthMm: number,
+  avoidFaceOvals?: Point2D[][]
 ): PolylineSet {
   if (polylineSet.paths.length <= 1) {
     return polylineSet;
@@ -220,8 +239,8 @@ export function connectPolylines(
   const stitchToleranceMm = Math.max(strokeWidthMm * 1.35, 2.2);
   const stitched = stitchNearbyEndpoints(mmPathsRaw, stitchToleranceMm);
 
-  // 2. Cluster strokes that already physically overlap within strokeWidthMm * 0.9
-  const touchDistSq = Math.pow(Math.max(0.2, strokeWidthMm * 0.9), 2);
+  // 2. Cluster strokes that already physically overlap using exact per-role stroke radii
+  const radii = stitched.map((p) => roleRadiusMm(p.role, strokeWidthMm));
   const boxes = stitched.map(pathBoundingBox);
   const n = stitched.length;
   const parent = Array.from({ length: n }, (_, i) => i);
@@ -242,6 +261,8 @@ export function connectPolylines(
   for (let i = 0; i < n; i++) {
     for (let j = i + 1; j < n; j++) {
       if (find(i) === find(j)) continue;
+      const touchDist = Math.max(0.2, (radii[i] + radii[j]) * 0.82);
+      const touchDistSq = touchDist * touchDist;
       if (bboxMinDistSq(boxes[i], boxes[j]) > touchDistSq) continue;
       const pair = closestPairBetweenPaths(stitched[i], stitched[j]);
       if (pair.distSq <= touchDistSq) {
@@ -304,15 +325,61 @@ export function connectPolylines(
   const remainingComps = components.filter((_, idx) => idx !== rootCompIdx);
   const bridges: PolylinePath[] = [];
 
+  const mmFaceOvals: Point2D[][] = (avoidFaceOvals ?? []).map((oval) =>
+    oval.map((pt) => ({
+      x: (pt.x - 0.5) * widthMm,
+      y: (0.5 - pt.y) * heightMm,
+    }))
+  );
+
+  // Penalize candidate bridges that cut across the center of a detected face
+  const bridgeScoreSq = (
+    pA: Point2D,
+    pB: Point2D,
+    rawDistSq: number,
+    roleA: PolylinePath["role"],
+    roleB: PolylinePath["role"]
+  ): number => {
+    if (mmFaceOvals.length === 0) return rawDistSq;
+    const mid: Point2D = { x: (pA.x + pB.x) * 0.5, y: (pA.y + pB.y) * 0.5 };
+    let insideFace = false;
+    for (const oval of mmFaceOvals) {
+      if (oval.length >= 3 && pointInPolygon(mid, oval)) {
+        insideFace = true;
+        break;
+      }
+    }
+    if (!insideFace) return rawDistSq;
+    // Discourage eye-to-eye / nose-crossing chains; prefer anchoring outward toward hairline or jaw
+    if (roleA === "face-detail" && roleB === "face-detail") {
+      return rawDistSq * 2.8;
+    }
+    if (roleA !== "face-detail" && roleB !== "face-detail") {
+      return rawDistSq * 6.0;
+    }
+    return rawDistSq * 1.15;
+  };
+
   // Cache best known bridge from each remaining component to the growing tree
   const bestToTree = remainingComps.map((comp) => {
-    let best = { pTree: { x: 0, y: 0 }, pIsland: { x: 0, y: 0 }, distSq: Infinity };
+    let best = {
+      pTree: { x: 0, y: 0 },
+      pIsland: { x: 0, y: 0 },
+      costSq: Infinity,
+    };
     for (const u of comp) {
       for (const v of inTree) {
-        if (bboxMinDistSq(boxes[u], boxes[v]) >= best.distSq) continue;
+        if (bboxMinDistSq(boxes[u], boxes[v]) >= best.costSq) continue;
         const pair = closestPairBetweenPaths(stitched[v], stitched[u]);
-        if (pair.distSq < best.distSq) {
-          best = { pTree: pair.pA, pIsland: pair.pB, distSq: pair.distSq };
+        const costSq = bridgeScoreSq(
+          pair.pA,
+          pair.pB,
+          pair.distSq,
+          stitched[v].role,
+          stitched[u].role
+        );
+        if (costSq < best.costSq) {
+          best = { pTree: pair.pA, pIsland: pair.pB, costSq };
         }
       }
     }
@@ -320,10 +387,10 @@ export function connectPolylines(
   });
 
   while (bestToTree.length > 0) {
-    // Pick closest remaining island component
+    // Pick lowest-cost remaining island component
     let pickIdx = 0;
     for (let i = 1; i < bestToTree.length; i++) {
-      if (bestToTree[i].distSq < bestToTree[pickIdx].distSq) {
+      if (bestToTree[i].costSq < bestToTree[pickIdx].costSq) {
         pickIdx = i;
       }
     }
@@ -342,10 +409,17 @@ export function connectPolylines(
     for (const rem of bestToTree) {
       for (const u of rem.comp) {
         for (const v of chosen.comp) {
-          if (bboxMinDistSq(boxes[u], boxes[v]) >= rem.distSq) continue;
+          if (bboxMinDistSq(boxes[u], boxes[v]) >= rem.costSq) continue;
           const pair = closestPairBetweenPaths(stitched[v], stitched[u]);
-          if (pair.distSq < rem.distSq) {
-            rem.distSq = pair.distSq;
+          const costSq = bridgeScoreSq(
+            pair.pA,
+            pair.pB,
+            pair.distSq,
+            stitched[v].role,
+            stitched[u].role
+          );
+          if (costSq < rem.costSq) {
+            rem.costSq = costSq;
             rem.pTree = pair.pA;
             rem.pIsland = pair.pB;
           }
