@@ -1,4 +1,5 @@
-import type { SubjectMaskData } from "@/types/studio";
+import type { FaceFeatureRegion, SubjectMaskData } from "@/types/studio";
+import { buildFaceFeatureRegion } from "@/lib/image/faceLandmarks";
 import {
   mergeSubjectMasks,
   type SubjectSegmentationBundle,
@@ -21,6 +22,9 @@ let deeplabSegmenterPromise: Promise<
 > | null = null;
 let interactiveSegmenterPromise: Promise<
   import("@mediapipe/tasks-vision").InteractiveSegmenterLegacy
+> | null = null;
+let faceLandmarkerPromise: Promise<
+  import("@mediapipe/tasks-vision").FaceLandmarker
 > | null = null;
 
 /**
@@ -113,6 +117,33 @@ async function getInteractiveSegmenter() {
     });
   }
   return interactiveSegmenterPromise;
+}
+
+async function getFaceLandmarker() {
+  if (!faceLandmarkerPromise) {
+    faceLandmarkerPromise = withFilteredTfliteInfo(async () => {
+      const { FilesetResolver, FaceLandmarker } = await import(
+        "@mediapipe/tasks-vision"
+      );
+      const vision = await FilesetResolver.forVisionTasks("/mediapipe/wasm");
+      return FaceLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath: "/mediapipe/face_landmarker.task",
+          delegate: "CPU",
+        },
+        runningMode: "IMAGE",
+        numFaces: 6,
+        minFaceDetectionConfidence: 0.45,
+        minFacePresenceConfidence: 0.45,
+        outputFaceBlendshapes: false,
+        outputFacialTransformationMatrixes: false,
+      });
+    }).catch((err) => {
+      faceLandmarkerPromise = null;
+      throw err;
+    });
+  }
+  return faceLandmarkerPromise;
 }
 
 async function runSelfieHumanSegmentation(
@@ -260,12 +291,13 @@ export async function segmentSubjects(
   canvas: HTMLCanvasElement
 ): Promise<SubjectSegmentationBundle> {
   if (typeof window === "undefined") {
-    return { humanMask: null, petMask: null, detectedLabels: [] };
+    return { humanMask: null, petMask: null, detectedLabels: [], faces: [] };
   }
 
-  const [selfieHuman, deeplab] = await Promise.all([
+  const [selfieHuman, deeplab, faces] = await Promise.all([
     runSelfieHumanSegmentation(canvas),
     runDeeplabSegmentation(canvas),
+    detectFaceFeatures(canvas),
   ]);
 
   // Prefer crisp SelfieSegmenter for close/medium humans, falling back to DeepLab person for full-body/distant shots
@@ -284,7 +316,30 @@ export async function segmentSubjects(
     humanMask,
     petMask,
     detectedLabels: Array.from(labelSet),
+    faces,
   };
+}
+
+/**
+ * Run local MediaPipe FaceLandmarker to extract crisp, smooth facial curves
+ * (eyebrows, smiling/open eyes, nose, lips, jawline) for up to 6 faces.
+ */
+export async function detectFaceFeatures(
+  canvas: HTMLCanvasElement
+): Promise<FaceFeatureRegion[]> {
+  if (typeof window === "undefined") return [];
+  try {
+    const landmarker = await getFaceLandmarker();
+    const result = landmarker.detect(canvas);
+    const regions: FaceFeatureRegion[] = [];
+    for (const lm of result.faceLandmarks ?? []) {
+      const region = buildFaceFeatureRegion(lm);
+      if (region) regions.push(region);
+    }
+    return regions;
+  } catch {
+    return [];
+  }
 }
 
 /**

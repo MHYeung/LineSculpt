@@ -26,6 +26,16 @@ export interface SubjectMaskData {
   labels: string[];
 }
 
+export interface FaceFeatureRegion {
+  /** Normalized [0..1] polygon for inner face oval (suppresses noisy raw edges inside face) */
+  oval: Point2D[];
+  center: Point2D;
+  width: number;
+  height: number;
+  /** Smooth anatomical facial curves in normalized [0..1] coords */
+  curves: PolylinePath[];
+}
+
 export interface DimensionSettings {
   /** Uniform scale percentage [25..230], where 100% = 120 mm longest edge */
   scalePercent: number;
@@ -87,7 +97,7 @@ export interface Point2D {
   y: number;
 }
 
-export type PolylineRole = "body-contour" | "detail" | "bridge";
+export type PolylineRole = "body-contour" | "detail" | "face-detail" | "bridge";
 
 export interface PolylinePath {
   points: Point2D[];
@@ -214,7 +224,7 @@ export const DEFAULT_OUTLINE_SETTINGS: OutlineSettings = {
   subjectMode: "subjects",
   connectIslands: true,
   invert: false,
-  maxProcessSize: 480,
+  maxProcessSize: 768,
 };
 
 export const DEFAULT_DIMENSION_SETTINGS: DimensionSettings = {

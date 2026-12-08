@@ -1,9 +1,14 @@
-import type { SubjectMaskData, SubjectMode } from "@/types/studio";
+import type {
+  FaceFeatureRegion,
+  SubjectMaskData,
+  SubjectMode,
+} from "@/types/studio";
 
 export interface SubjectSegmentationBundle {
   humanMask: SubjectMaskData | null;
   petMask: SubjectMaskData | null;
   detectedLabels: string[];
+  faces?: FaceFeatureRegion[];
 }
 
 export function resampleFloatMask(
