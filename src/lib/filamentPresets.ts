@@ -6,16 +6,16 @@ export interface FilamentSwatch {
 }
 
 export const FILAMENT_SWATCHES: FilamentSwatch[] = [
-  { name: "Ivory White", hex: "#f5f5f4" },
-  { name: "Matte Charcoal", hex: "#1f2937" },
-  { name: "Obsidian Black", hex: "#111827" },
-  { name: "Terracotta", hex: "#c2410c" },
-  { name: "Silk Gold", hex: "#d97706" },
-  { name: "Cobalt Blue", hex: "#2563eb" },
-  { name: "Sage Green", hex: "#4d7c0f" },
-  { name: "Crimson PLA", hex: "#dc2626" },
-  { name: "Slate Silver", hex: "#94a3b8" },
-  { name: "Teal Cyan", hex: "#0d9488" },
+  { name: "OVERTEC Ink", hex: "#392d37" },
+  { name: "OVERTEC Paper", hex: "#edf1e2" },
+  { name: "Plum Slate", hex: "#51414d" },
+  { name: "Matte Black", hex: "#1f1c1e" },
+  { name: "Warm Stone", hex: "#d8dccb" },
+  { name: "Forest Moss", hex: "#26734d" },
+  { name: "Ochre Brass", hex: "#945b17" },
+  { name: "Oxblood", hex: "#a33c46" },
+  { name: "Steel Blue", hex: "#315f8c" },
+  { name: "Pure Chalk", hex: "#f7f7f2" },
 ];
 
 export interface FinishMaterialConfig {
@@ -32,8 +32,8 @@ export interface FinishMaterialConfig {
 export const FINISH_PRESETS: Record<FilamentFinish, FinishMaterialConfig> = {
   "matte-pla": {
     label: "Matte PLA",
-    description: "Low-glare architectural finish",
-    roughness: 0.84,
+    description: "Low-glare tactile finish",
+    roughness: 0.86,
     metalness: 0.02,
     clearcoat: 0.0,
     clearcoatRoughness: 0.8,
@@ -42,31 +42,31 @@ export const FINISH_PRESETS: Record<FilamentFinish, FinishMaterialConfig> = {
   },
   "standard-pla": {
     label: "Standard PLA",
-    description: "Classic satin sheen",
-    roughness: 0.42,
-    metalness: 0.05,
-    clearcoat: 0.25,
-    clearcoatRoughness: 0.35,
+    description: "Balanced satin sheen",
+    roughness: 0.44,
+    metalness: 0.04,
+    clearcoat: 0.22,
+    clearcoatRoughness: 0.36,
     transparent: false,
     opacity: 1,
   },
   "silk-metallic": {
     label: "Silk Metallic",
-    description: "High-lustre specular filament",
-    roughness: 0.2,
-    metalness: 0.58,
-    clearcoat: 0.6,
-    clearcoatRoughness: 0.18,
+    description: "Reflective lustre filament",
+    roughness: 0.22,
+    metalness: 0.56,
+    clearcoat: 0.55,
+    clearcoatRoughness: 0.2,
     transparent: false,
     opacity: 1,
   },
   "translucent-petg": {
     label: "Translucent PETG",
-    description: "Semi-glossy diffused light pass",
+    description: "Soft diffused light pass",
     roughness: 0.24,
     metalness: 0.02,
-    clearcoat: 0.7,
-    clearcoatRoughness: 0.15,
+    clearcoat: 0.68,
+    clearcoatRoughness: 0.16,
     transparent: true,
     opacity: 0.78,
   },
@@ -74,6 +74,7 @@ export const FINISH_PRESETS: Record<FilamentFinish, FinishMaterialConfig> = {
 
 export interface BackdropConfig {
   label: string;
+  isDark: boolean;
   backgroundHex: string;
   floorHex: string;
   gridPrimaryHex: string;
@@ -81,25 +82,28 @@ export interface BackdropConfig {
 }
 
 export const BACKDROP_PRESETS: Record<StudioBackdrop, BackdropConfig> = {
-  "dark-studio": {
-    label: "Dark Studio",
-    backgroundHex: "#12151c",
-    floorHex: "#161a23",
-    gridPrimaryHex: "#3b82f6",
-    gridSecondaryHex: "#273042",
+  "overtec-paper": {
+    label: "Paper",
+    isDark: false,
+    backgroundHex: "#e0e4d5",
+    floorHex: "#d8dccb",
+    gridPrimaryHex: "#9aa090",
+    gridSecondaryHex: "#c5cabb",
   },
-  "warm-workbench": {
-    label: "Warm Workbench",
-    backgroundHex: "#221e1b",
-    floorHex: "#282320",
-    gridPrimaryHex: "#f59e0b",
-    gridSecondaryHex: "#3f3731",
+  "overtec-ink": {
+    label: "Ink",
+    isDark: true,
+    backgroundHex: "#2a2228",
+    floorHex: "#241d22",
+    gridPrimaryHex: "#6f6870",
+    gridSecondaryHex: "#3e333c",
   },
   "light-gallery": {
-    label: "Light Gallery",
-    backgroundHex: "#e8ecf2",
-    floorHex: "#dde3ec",
-    gridPrimaryHex: "#475569",
-    gridSecondaryHex: "#cbd5e1",
+    label: "Chalk",
+    isDark: false,
+    backgroundHex: "#f2f4ec",
+    floorHex: "#e8ecdd",
+    gridPrimaryHex: "#a7ada0",
+    gridSecondaryHex: "#d5dacd",
   },
 };

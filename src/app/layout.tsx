@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
@@ -14,16 +14,23 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Polyline 3D Print Studio",
+  title: "OVERTEC · Polyline 3D Studio",
   description:
     "Convert images into simplified polyline art, extrude into 3D-printable geometry with flat or upright bases, preview filament colors, and export STL & 3MF.",
+  icons: {
+    icon: "/overtec-mark.svg",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#392d37",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} dark h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-background text-foreground">
         <TooltipProvider>{children}</TooltipProvider>

@@ -56,8 +56,8 @@ export type FilamentFinish =
   | "translucent-petg";
 
 export type StudioBackdrop =
-  | "dark-studio"
-  | "warm-workbench"
+  | "overtec-paper"
+  | "overtec-ink"
   | "light-gallery";
 
 export type PartKey = "artwork" | "frame" | "base" | "connector";
@@ -168,11 +168,11 @@ export const DEFAULT_BASE_SETTINGS: BaseSettings = {
 };
 
 export const DEFAULT_COLOR_SETTINGS: ColorSettings = {
-  artworkColor: "#f5f5f4",
-  frameColor: "#d97706",
-  baseColor: "#1f2937",
-  connectorColor: "#334155",
+  artworkColor: "#392d37",
+  frameColor: "#51414d",
+  baseColor: "#edf1e2",
+  connectorColor: "#d8dccb",
   finish: "matte-pla",
-  backdrop: "dark-studio",
+  backdrop: "overtec-paper",
   showBuildPlate: true,
 };

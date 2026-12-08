@@ -1,25 +1,15 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Box,
-  Columns2,
-  Download,
-  ImagePlus,
-  Layers3,
-  Palette,
-  PenTool,
-  Ruler,
-  SlidersHorizontal,
-} from "lucide-react";
+import { Download, ImagePlus } from "lucide-react";
 import type { MultiPolygon } from "polygon-clipping";
 import { Canvas2DPreview } from "@/components/Canvas2DPreview";
+import { OvertecMark } from "@/components/OvertecMark";
 import { Viewport3D } from "@/components/Viewport3D";
 import { ColorRenderPanel } from "@/components/panels/ColorRenderPanel";
 import { ExportPanel } from "@/components/panels/ExportPanel";
 import { GeometryBasePanel } from "@/components/panels/GeometryBasePanel";
 import { OutlinePanel } from "@/components/panels/OutlinePanel";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { exportSplitStlZip, exportCombinedStl } from "@/lib/export/stlExporter";
@@ -131,7 +121,10 @@ export function StudioApp() {
 
   const { builtModel, modelStats } = useMemo(() => {
     if (!polygonData) {
-      return { builtModel: null as BuiltModel | null, modelStats: null as ModelStats | null };
+      return {
+        builtModel: null as BuiltModel | null,
+        modelStats: null as ModelStats | null,
+      };
     }
     const model = buildModelParts({
       artPolygons: polygonData.artPolygons,
@@ -172,7 +165,12 @@ export function StudioApp() {
   }, []);
 
   const loadFromUrl = useCallback(
-    (url: string, label: string, sampleId: string | null, revokeAfter: boolean) => {
+    (
+      url: string,
+      label: string,
+      sampleId: string | null,
+      revokeAfter: boolean
+    ) => {
       const img = new Image();
       img.onload = () => {
         try {
@@ -331,11 +329,7 @@ export function StudioApp() {
       layFlatForPrinting,
       title: imageName,
     });
-    downloadBlob(
-      new Uint8Array(bytes),
-      `${fileSlug}.3mf`,
-      "model/3mf"
-    );
+    downloadBlob(new Uint8Array(bytes), `${fileSlug}.3mf`, "model/3mf");
   };
 
   const handleExportStl = () => {
@@ -368,60 +362,61 @@ export function StudioApp() {
 
   const handleExportSvg = () => {
     if (!polylineSet) return;
-    const svg = exportPolylinesToSvg(polylineSet, dimensions, colors.artworkColor);
+    const svg = exportPolylinesToSvg(
+      polylineSet,
+      dimensions,
+      colors.artworkColor
+    );
     downloadBlob(svg, `${fileSlug}.svg`, "image/svg+xml;charset=utf-8");
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-zinc-950 text-zinc-100 lg:h-screen lg:overflow-hidden">
-      {/* Top Studio Header */}
-      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-zinc-800/80 bg-zinc-950/90 px-4">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary ring-1 ring-primary/30">
-            <Layers3 className="size-4" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h1 className="truncate text-sm font-semibold tracking-tight">
-                Polyline 3D Print Studio
-              </h1>
-              <Badge variant="secondary" className="hidden sm:inline-flex text-[10px]">
-                STL • 3MF • SVG
-              </Badge>
-            </div>
+    <div className="flex min-h-screen flex-col bg-[#e0e4d5] text-[#392d37] lg:h-screen lg:overflow-hidden">
+      {/* Minimal OVERTEC Header */}
+      <header className="flex h-13 shrink-0 items-center justify-between gap-4 border-b border-[#c5cabb] bg-[#edf1e2] px-5">
+        <div className="flex items-center gap-3 min-w-0">
+          <OvertecMark className="h-6 w-5 shrink-0 text-[#392d37]" />
+          <div className="flex items-baseline gap-2 min-w-0">
+            <span className="text-xs font-semibold tracking-[0.14em] text-[#392d37]">
+              OVERTEC
+            </span>
+            <span className="text-[#c5cabb]">/</span>
+            <h1 className="truncate text-sm font-medium tracking-tight text-[#51414d]">
+              Polyline Studio
+            </h1>
           </div>
         </div>
 
-        {/* Stage View Switcher */}
-        <div className="flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900 p-1">
+        {/* Minimal underline view switcher */}
+        <nav className="flex items-center gap-5" aria-label="Viewport layout">
           {(
             [
-              ["2d", "2D Outline", PenTool],
-              ["split", "Split", Columns2],
-              ["3d", "3D Render", Box],
-            ] as Array<[ViewStageMode, string, React.ComponentType<{ className?: string }>]>
-          ).map(([mode, label, Icon]) => (
+              ["2d", "2D"],
+              ["split", "Split"],
+              ["3d", "3D"],
+            ] as Array<[ViewStageMode, string]>
+          ).map(([mode, label]) => (
             <button
               key={mode}
               type="button"
               onClick={() => setViewMode(mode)}
-              className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+              className={`cursor-pointer border-b-2 py-1 text-xs transition-colors ${
                 viewMode === mode
-                  ? "bg-zinc-800 text-white shadow-sm"
-                  : "text-zinc-400 hover:text-zinc-200"
+                  ? "border-[#392d37] font-medium text-[#392d37]"
+                  : "border-transparent text-[#6f6870] hover:text-[#392d37]"
               }`}
             >
-              <Icon className="size-3.5" />
-              <span className="hidden md:inline">{label}</span>
+              {label}
             </button>
           ))}
-        </div>
+        </nav>
 
-        {/* Quick Actions */}
+        {/* Minimal actions */}
         <div className="flex items-center gap-2">
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
+            className="text-[#392d37] hover:bg-[#e0e4d5]"
             onClick={() => headerFileInputRef.current?.click()}
           >
             <ImagePlus className="size-3.5" />
@@ -440,6 +435,7 @@ export function StudioApp() {
           />
           <Button
             size="sm"
+            className="bg-[#392d37] text-[#edf1e2] hover:bg-[#51414d]"
             disabled={!builtModel}
             onClick={handleExport3mf}
           >
@@ -451,39 +447,38 @@ export function StudioApp() {
 
       {/* Main Workspace */}
       <div className="flex flex-1 flex-col overflow-hidden lg:flex-row">
-        {/* Left Inspector Sidebar */}
-        <aside className="flex w-full shrink-0 flex-col border-b border-zinc-800/80 bg-zinc-950 lg:h-full lg:w-[390px] lg:border-r lg:border-b-0">
+        {/* Left Minimal Paper Inspector */}
+        <aside className="flex w-full shrink-0 flex-col border-b border-[#c5cabb] bg-[#edf1e2] lg:h-full lg:w-[360px] lg:border-r lg:border-b-0">
           <Tabs
             value={activeTab}
             onValueChange={setActiveTab}
             className="flex h-full flex-col gap-0"
           >
-            <div className="border-b border-zinc-800/80 px-3 py-2">
-              <TabsList className="grid w-full grid-cols-4">
+            <div className="border-b border-[#c5cabb] px-4 pt-1">
+              <TabsList
+                variant="line"
+                className="grid h-10 w-full grid-cols-4 gap-0 p-0"
+              >
                 <TabsTrigger value="outline" className="text-xs">
-                  <SlidersHorizontal className="size-3.5" />
                   Outline
                 </TabsTrigger>
                 <TabsTrigger value="geometry" className="text-xs">
-                  <Ruler className="size-3.5" />
                   Base
                 </TabsTrigger>
                 <TabsTrigger value="color" className="text-xs">
-                  <Palette className="size-3.5" />
                   Color
                 </TabsTrigger>
                 <TabsTrigger value="export" className="text-xs">
-                  <Download className="size-3.5" />
                   Export
                 </TabsTrigger>
               </TabsList>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4">
+            <div className="flex-1 overflow-y-auto px-5 pt-5 pb-10">
               {loadError && (
-                <div className="mb-4 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-200">
+                <p className="mb-4 border-l-2 border-[#a33c46] pl-3 text-xs text-[#a33c46]">
                   {loadError}
-                </div>
+                </p>
               )}
 
               <TabsContent value="outline" className="mt-0">
@@ -520,6 +515,7 @@ export function StudioApp() {
                 <ExportPanel
                   stats={modelStats}
                   base={base}
+                  colors={colors}
                   layFlatForPrinting={layFlatForPrinting}
                   onLayFlatChange={setLayFlatForPrinting}
                   onExport3mf={handleExport3mf}
@@ -533,22 +529,21 @@ export function StudioApp() {
           </Tabs>
         </aside>
 
-        {/* Main 2D / 3D Viewport Stage */}
-        <main className="relative flex flex-1 flex-col overflow-hidden bg-zinc-900/40">
+        {/* Main 2D / 3D Canvas Stage */}
+        <main className="relative flex flex-1 flex-col overflow-hidden bg-[#e0e4d5]">
           {polylineSet && polylineSet.pathCount === 0 && !isExtracting && (
-            <div className="pointer-events-none absolute top-14 left-1/2 z-20 -translate-x-1/2 rounded-lg border border-amber-500/40 bg-zinc-950/90 px-3.5 py-2 text-xs text-amber-200 shadow-lg backdrop-blur">
-              No polylines detected with current thresholds. Lower Edge Sensitivity
-              or switch to Silhouette / Invert.
+            <div className="pointer-events-none absolute top-11 left-1/2 z-20 -translate-x-1/2 border-b border-[#945b17] bg-[#edf1e2]/90 px-3 py-1 text-xs text-[#945b17] backdrop-blur-sm">
+              No polylines detected — lower sensitivity or switch outline mode.
             </div>
           )}
 
           <div className="grid h-full min-h-[460px] flex-1 grid-cols-1 lg:min-h-0 lg:grid-cols-2">
             {(viewMode === "2d" || viewMode === "split") && (
               <section
-                className={`relative min-h-[320px] border-b border-zinc-800/80 lg:min-h-0 lg:border-b-0 ${
+                className={`relative min-h-[320px] border-b border-[#c5cabb] lg:min-h-0 lg:border-b-0 ${
                   viewMode === "2d"
                     ? "lg:col-span-2"
-                    : "lg:border-r lg:border-zinc-800/80"
+                    : "lg:border-r lg:border-[#c5cabb]"
                 }`}
               >
                 <Canvas2DPreview
@@ -571,34 +566,35 @@ export function StudioApp() {
                   model={builtModel}
                   colors={colors}
                   isBuilding={isBuildingMesh}
+                  frameTriggerKey={`${base.baseType}:${viewMode}`}
                 />
               </section>
             )}
           </div>
 
-          {/* Bottom live status strip */}
-          <footer className="flex h-9 shrink-0 items-center justify-between border-t border-zinc-800/80 bg-zinc-950/90 px-4 text-[11px] text-zinc-400">
-            <div className="flex items-center gap-3 truncate">
-              <span>
-                Mode:{" "}
-                <strong className="font-medium text-zinc-200">
-                  {base.baseType === "flat-plate"
-                    ? `Flat Plate (${base.plateShape})`
-                    : `Standing (${base.standingAttachment})`}
-                </strong>
+          {/* Minimal status footer */}
+          <footer className="flex h-8 shrink-0 items-center justify-between border-t border-[#c5cabb] bg-[#edf1e2] px-5 text-[11px] text-[#6f6870]">
+            <div className="flex items-center gap-2.5 truncate">
+              <span className="font-medium text-[#392d37]">
+                {base.baseType === "flat-plate"
+                  ? `Flat plate · ${base.plateShape.replace("-", " ")}`
+                  : base.standingAttachment === "slotted-separate"
+                    ? "Standing · slotted stand"
+                    : "Standing · fused pedestal"}
               </span>
-              <span className="hidden sm:inline">•</span>
+              <span className="hidden sm:inline text-[#c5cabb]">|</span>
               <span className="hidden sm:inline font-mono">
-                {dimensions.widthMm.toFixed(0)} × {dimensions.heightMm.toFixed(0)} mm • Stroke{" "}
-                {dimensions.strokeWidthMm.toFixed(1)} mm • Extrude{" "}
+                {dimensions.widthMm.toFixed(0)} ×{" "}
+                {dimensions.heightMm.toFixed(0)} mm · stroke{" "}
+                {dimensions.strokeWidthMm.toFixed(1)} mm · extrude{" "}
                 {dimensions.extrusionDepthMm.toFixed(1)} mm
               </span>
             </div>
 
             {modelStats && (
-              <div className="flex items-center gap-3 font-mono shrink-0">
+              <div className="flex shrink-0 items-center gap-3 font-mono">
                 <span>{modelStats.totalTriangles.toLocaleString()} tris</span>
-                <span>~{modelStats.estimatedWeightG.toFixed(1)}g PLA</span>
+                <span>~{modelStats.estimatedWeightG.toFixed(1)} g</span>
               </div>
             )}
           </footer>

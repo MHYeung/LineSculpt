@@ -2,7 +2,6 @@
 
 import React from "react";
 import { Lock, Unlock } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -51,8 +50,8 @@ function ParamSlider({
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between text-xs">
-        <Label className="text-zinc-300">{label}</Label>
-        <span className="font-mono text-zinc-400">
+        <Label className="font-normal text-[#392d37]">{label}</Label>
+        <span className="font-mono text-[11px] text-[#6f6870]">
           {step < 0.1 ? value.toFixed(2) : value.toFixed(1)} {unit}
         </span>
       </div>
@@ -69,6 +68,18 @@ function ParamSlider({
     </div>
   );
 }
+
+const PLATE_SHAPE_LABELS: Record<PlateShape, string> = {
+  "rounded-rect": "Rounded rectangle",
+  rectangle: "Sharp rectangle",
+  circle: "Circular medallion",
+  "contour-fitted": "Contour-fitted silhouette",
+};
+
+const ATTACHMENT_LABELS: Record<StandingAttachment, string> = {
+  "slotted-separate": "Slotted separate stand",
+  "fused-pedestal": "Fused one-piece pedestal",
+};
 
 export function GeometryBasePanel({
   dimensions,
@@ -100,41 +111,42 @@ export function GeometryBasePanel({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {/* Dimensions */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <Label className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-            Artwork Dimensions (mm)
-          </Label>
-          <Button
-            variant="ghost"
-            size="xs"
+          <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#6f6870]">
+            Dimensions (mm)
+          </span>
+          <button
+            type="button"
             onClick={() =>
               onDimensionsChange({
                 ...dimensions,
                 lockAspectRatio: !dimensions.lockAspectRatio,
               })
             }
-            title="Toggle aspect ratio lock"
+            className="flex cursor-pointer items-center gap-1 text-[11px] text-[#6f6870] transition-colors hover:text-[#392d37]"
           >
             {dimensions.lockAspectRatio ? (
               <>
-                <Lock className="size-3 text-primary" />
-                <span className="text-[11px]">Locked</span>
+                <Lock className="size-3 text-[#392d37]" />
+                <span>Locked</span>
               </>
             ) : (
               <>
-                <Unlock className="size-3 text-zinc-400" />
-                <span className="text-[11px]">Free</span>
+                <Unlock className="size-3" />
+                <span>Unlocked</span>
               </>
             )}
-          </Button>
+          </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1">
-            <Label className="text-[11px] text-zinc-400">Width (mm)</Label>
+            <Label className="text-[11px] font-normal text-[#6f6870]">
+              Width
+            </Label>
             <Input
               type="number"
               min={20}
@@ -145,11 +157,13 @@ export function GeometryBasePanel({
                 const n = Number(e.target.value);
                 if (Number.isFinite(n)) setWidth(n);
               }}
-              className="h-8 font-mono text-xs"
+              className="h-8 rounded-md border-[#c5cabb] bg-[#e8ecdd] font-mono text-xs text-[#392d37]"
             />
           </div>
           <div className="space-y-1">
-            <Label className="text-[11px] text-zinc-400">Height (mm)</Label>
+            <Label className="text-[11px] font-normal text-[#6f6870]">
+              Height
+            </Label>
             <Input
               type="number"
               min={20}
@@ -160,39 +174,40 @@ export function GeometryBasePanel({
                 const n = Number(e.target.value);
                 if (Number.isFinite(n)) setHeight(n);
               }}
-              className="h-8 font-mono text-xs"
+              className="h-8 rounded-md border-[#c5cabb] bg-[#e8ecdd] font-mono text-xs text-[#392d37]"
             />
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex items-center gap-3 text-[11px] text-[#6f6870]">
+          <span>Presets</span>
           {[
-            { label: "Coaster 90mm", w: 90 },
-            { label: "Desk 130mm", w: 130 },
-            { label: "Wall 180mm", w: 180 },
+            { label: "90 mm", w: 90 },
+            { label: "130 mm", w: 130 },
+            { label: "180 mm", w: 180 },
           ].map((preset) => (
-            <Button
+            <button
               key={preset.label}
-              variant="outline"
-              size="xs"
+              type="button"
               onClick={() => setWidth(preset.w)}
+              className="cursor-pointer border-b border-transparent font-mono transition-colors hover:border-[#392d37] hover:text-[#392d37]"
             >
               {preset.label}
-            </Button>
+            </button>
           ))}
         </div>
       </div>
 
-      <Separator />
+      <Separator className="bg-[#c5cabb]/75" />
 
-      {/* Polyline Extrusion */}
-      <div className="space-y-3.5">
-        <Label className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+      {/* Extrusion */}
+      <div className="space-y-4">
+        <span className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#6f6870]">
           Polyline Extrusion
-        </Label>
+        </span>
 
         <ParamSlider
-          label="Polyline Stroke Width"
+          label="Stroke width"
           value={dimensions.strokeWidthMm}
           min={0.4}
           max={6.0}
@@ -203,7 +218,7 @@ export function GeometryBasePanel({
         />
 
         <ParamSlider
-          label="Extrusion Thickness"
+          label="Extrusion thickness"
           value={dimensions.extrusionDepthMm}
           min={1.0}
           max={20.0}
@@ -213,8 +228,10 @@ export function GeometryBasePanel({
           }
         />
 
-        <div className="flex items-center justify-between pt-1">
-          <Label className="text-xs text-zinc-300">Add Outer Border Frame</Label>
+        <div className="flex items-center justify-between pt-0.5">
+          <Label className="text-xs font-normal text-[#392d37]">
+            Outer border frame
+          </Label>
           <Switch
             checked={dimensions.includeFrame}
             onCheckedChange={(checked) =>
@@ -224,9 +241,9 @@ export function GeometryBasePanel({
         </div>
 
         {dimensions.includeFrame && (
-          <div className="space-y-3 rounded-lg border border-zinc-800 bg-zinc-900/50 p-3">
+          <div className="space-y-3.5 border-l border-[#c5cabb] pl-3.5">
             <ParamSlider
-              label="Frame Border Width"
+              label="Frame width"
               value={dimensions.frameWidthMm}
               min={1.2}
               max={10}
@@ -236,7 +253,7 @@ export function GeometryBasePanel({
               }
             />
             <ParamSlider
-              label="Frame Thickness"
+              label="Frame thickness"
               value={dimensions.frameDepthMm}
               min={1.0}
               max={20}
@@ -249,18 +266,18 @@ export function GeometryBasePanel({
         )}
       </div>
 
-      <Separator />
+      <Separator className="bg-[#c5cabb]/75" />
 
-      {/* Base Builder */}
-      <div className="space-y-3.5">
-        <Label className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-          3D Print Base / Stand
-        </Label>
+      {/* Base / Stand */}
+      <div className="space-y-4">
+        <span className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#6f6870]">
+          Base &amp; Stand
+        </span>
 
-        <div className="grid grid-cols-2 gap-1 rounded-lg bg-zinc-900 p-1">
+        <div className="grid grid-cols-2 border-b border-[#c5cabb]">
           {(
             [
-              ["flat-plate", "Flat Backing Plate"],
+              ["flat-plate", "Flat Plate"],
               ["standing-base", "Upright Stand"],
             ] as Array<[BaseType, string]>
           ).map(([type, label]) => (
@@ -268,10 +285,10 @@ export function GeometryBasePanel({
               key={type}
               type="button"
               onClick={() => onBaseChange({ ...base, baseType: type })}
-              className={`rounded-md px-2 py-1.5 text-xs font-medium transition-colors ${
+              className={`-mb-px cursor-pointer border-b-2 px-2 py-1.5 text-xs transition-colors ${
                 base.baseType === type
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-zinc-400 hover:text-zinc-200"
+                  ? "border-[#392d37] font-medium text-[#392d37]"
+                  : "border-transparent text-[#6f6870] hover:text-[#392d37]"
               }`}
             >
               {label}
@@ -280,29 +297,33 @@ export function GeometryBasePanel({
         </div>
 
         {base.baseType === "flat-plate" ? (
-          <div className="space-y-3.5">
+          <div className="space-y-4">
             <div className="space-y-1.5">
-              <Label className="text-xs text-zinc-300">Plate Shape</Label>
+              <Label className="text-xs font-normal text-[#6f6870]">
+                Plate shape
+              </Label>
               <Select
                 value={base.plateShape}
                 onValueChange={(v) => {
                   if (v) onBaseChange({ ...base, plateShape: v as PlateShape });
                 }}
               >
-                <SelectTrigger className="w-full">
-                  <SelectValue />
+                <SelectTrigger className="w-full rounded-md border-[#c5cabb] bg-[#e8ecdd] text-xs text-[#392d37]">
+                  <SelectValue>{PLATE_SHAPE_LABELS[base.plateShape]}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="rounded-rect">Rounded Rectangle</SelectItem>
-                  <SelectItem value="rectangle">Sharp Rectangle</SelectItem>
-                  <SelectItem value="circle">Circular Medallion</SelectItem>
-                  <SelectItem value="contour-fitted">Contour-Fitted Silhouette</SelectItem>
+                  <SelectItem value="rounded-rect">Rounded rectangle</SelectItem>
+                  <SelectItem value="rectangle">Sharp rectangle</SelectItem>
+                  <SelectItem value="circle">Circular medallion</SelectItem>
+                  <SelectItem value="contour-fitted">
+                    Contour-fitted silhouette
+                  </SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
             <ParamSlider
-              label="Plate Thickness"
+              label="Plate thickness"
               value={base.plateThicknessMm}
               min={1.2}
               max={10}
@@ -313,7 +334,7 @@ export function GeometryBasePanel({
             />
 
             <ParamSlider
-              label="Plate Margin Padding"
+              label="Margin padding"
               value={base.plateMarginMm}
               min={2}
               max={24}
@@ -325,7 +346,7 @@ export function GeometryBasePanel({
 
             {base.plateShape === "rounded-rect" && (
               <ParamSlider
-                label="Corner Radius"
+                label="Corner radius"
                 value={base.cornerRadiusMm}
                 min={0}
                 max={28}
@@ -337,9 +358,11 @@ export function GeometryBasePanel({
             )}
           </div>
         ) : (
-          <div className="space-y-3.5">
+          <div className="space-y-4">
             <div className="space-y-1.5">
-              <Label className="text-xs text-zinc-300">Stand Attachment</Label>
+              <Label className="text-xs font-normal text-[#6f6870]">
+                Attachment
+              </Label>
               <Select
                 value={base.standingAttachment}
                 onValueChange={(v) => {
@@ -350,23 +373,25 @@ export function GeometryBasePanel({
                     });
                 }}
               >
-                <SelectTrigger className="w-full">
-                  <SelectValue />
+                <SelectTrigger className="w-full rounded-md border-[#c5cabb] bg-[#e8ecdd] text-xs text-[#392d37]">
+                  <SelectValue>
+                    {ATTACHMENT_LABELS[base.standingAttachment]}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="slotted-separate">
-                    Slotted Separate Stand (Print Flat)
+                    Slotted separate stand
                   </SelectItem>
                   <SelectItem value="fused-pedestal">
-                    Fused One-Piece Pedestal
+                    Fused one-piece pedestal
                   </SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
             <div className="flex items-center justify-between">
-              <Label className="text-xs text-zinc-300">
-                Structural Back Connector
+              <Label className="text-xs font-normal text-[#392d37]">
+                Structural back connector
               </Label>
               <Switch
                 checked={base.includeBackConnector}
@@ -377,20 +402,22 @@ export function GeometryBasePanel({
             </div>
 
             {base.includeBackConnector && (
-              <ParamSlider
-                label="Back Connector Thickness"
-                value={base.connectorThicknessMm}
-                min={0.6}
-                max={3.0}
-                step={0.2}
-                onValue={(connectorThicknessMm) =>
-                  onBaseChange({ ...base, connectorThicknessMm })
-                }
-              />
+              <div className="border-l border-[#c5cabb] pl-3.5">
+                <ParamSlider
+                  label="Connector thickness"
+                  value={base.connectorThicknessMm}
+                  min={0.6}
+                  max={3.0}
+                  step={0.2}
+                  onValue={(connectorThicknessMm) =>
+                    onBaseChange({ ...base, connectorThicknessMm })
+                  }
+                />
+              </div>
             )}
 
             <ParamSlider
-              label="Stand Width"
+              label="Stand width"
               value={base.standWidthMm}
               min={40}
               max={280}
@@ -401,7 +428,7 @@ export function GeometryBasePanel({
             />
 
             <ParamSlider
-              label="Stand Depth (Stability)"
+              label="Stand depth"
               value={base.standDepthMm}
               min={18}
               max={80}
@@ -412,7 +439,7 @@ export function GeometryBasePanel({
             />
 
             <ParamSlider
-              label="Stand Height"
+              label="Stand height"
               value={base.standHeightMm}
               min={6}
               max={26}
@@ -423,9 +450,9 @@ export function GeometryBasePanel({
             />
 
             {base.standingAttachment === "slotted-separate" && (
-              <div className="space-y-3 rounded-lg border border-zinc-800 bg-zinc-900/50 p-3">
+              <div className="space-y-3.5 border-l border-[#c5cabb] pl-3.5">
                 <ParamSlider
-                  label="Slot Depth"
+                  label="Slot depth"
                   value={base.slotDepthMm}
                   min={3}
                   max={14}
@@ -435,7 +462,7 @@ export function GeometryBasePanel({
                   }
                 />
                 <ParamSlider
-                  label="Slot Fit Clearance"
+                  label="Slot fit clearance"
                   value={base.slotClearanceMm}
                   min={0.05}
                   max={0.6}

@@ -1,12 +1,11 @@
 "use client";
 
 import React, { useRef } from "react";
-import { ImagePlus, Sparkles } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { ImagePlus } from "lucide-react";
 import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { Separator } from "@/components/ui/separator";
 import { SAMPLE_ARTWORKS } from "@/lib/samples";
 import type { OutlineMode, OutlineSettings } from "@/types/studio";
 
@@ -39,8 +38,8 @@ function ControlSlider({
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between text-xs">
-        <Label className="text-zinc-300">{label}</Label>
-        <span className="font-mono text-zinc-400">
+        <Label className="font-normal text-[#392d37]">{label}</Label>
+        <span className="font-mono text-[11px] text-[#6f6870]">
           {Number.isInteger(step) ? value.toFixed(0) : value.toFixed(1)}
           {suffix}
         </span>
@@ -76,14 +75,14 @@ export function OutlinePanel({
   };
 
   return (
-    <div className="space-y-5">
-      {/* Upload Section */}
-      <div className="space-y-2.5">
-        <div className="flex items-center justify-between">
-          <Label className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+    <div className="space-y-6">
+      {/* Source Image */}
+      <div className="space-y-3">
+        <div className="flex items-baseline justify-between">
+          <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#6f6870]">
             Source Image
-          </Label>
-          <span className="max-w-44 truncate text-[11px] text-zinc-400">
+          </span>
+          <span className="max-w-44 truncate text-[11px] text-[#6f6870]">
             {imageName}
           </span>
         </div>
@@ -92,15 +91,17 @@ export function OutlinePanel({
           onDragOver={(e) => e.preventDefault()}
           onDrop={handleDrop}
           onClick={() => fileInputRef.current?.click()}
-          className="group flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-zinc-700 bg-zinc-900/50 px-3 py-4 text-center transition-colors hover:border-primary/60 hover:bg-zinc-900"
+          className="group flex cursor-pointer items-center justify-center gap-2.5 rounded-md border border-dashed border-[#c5cabb] px-3 py-3.5 text-left transition-colors hover:border-[#392d37]"
         >
-          <ImagePlus className="size-5 text-zinc-400 transition-colors group-hover:text-primary" />
-          <p className="text-xs font-medium text-zinc-200">
-            Drop an image or click to upload
-          </p>
-          <p className="text-[11px] text-zinc-500">
-            PNG, JPG, WebP, or SVG • Processed locally
-          </p>
+          <ImagePlus className="size-4 shrink-0 text-[#6f6870] transition-colors group-hover:text-[#392d37]" />
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-[#392d37]">
+              Drop image or browse
+            </p>
+            <p className="text-[11px] text-[#6f6870]">
+              PNG, JPG, WebP, SVG · local processing
+            </p>
+          </div>
           <input
             ref={fileInputRef}
             type="file"
@@ -114,40 +115,39 @@ export function OutlinePanel({
           />
         </div>
 
-        {/* Sample Gallery */}
+        {/* Sample Gallery — minimal inline list */}
         <div className="space-y-1.5">
-          <div className="flex items-center gap-1.5 text-[11px] text-zinc-400">
-            <Sparkles className="size-3" />
-            <span>Quick Samples</span>
-          </div>
-          <div className="grid grid-cols-2 gap-1.5">
-            {SAMPLE_ARTWORKS.map((sample) => (
-              <Button
-                key={sample.id}
-                variant={activeSampleId === sample.id ? "secondary" : "outline"}
-                size="sm"
-                className="h-auto justify-start px-2.5 py-1.5 text-left"
-                onClick={() => onSelectSample(sample.id)}
-              >
-                <div className="min-w-0">
-                  <div className="truncate text-xs font-medium">
-                    {sample.name}
-                  </div>
-                </div>
-              </Button>
-            ))}
+          <span className="block text-[11px] text-[#6f6870]">Samples</span>
+          <div className="grid grid-cols-2 gap-x-3 gap-y-1">
+            {SAMPLE_ARTWORKS.map((sample) => {
+              const active = activeSampleId === sample.id;
+              return (
+                <button
+                  key={sample.id}
+                  type="button"
+                  onClick={() => onSelectSample(sample.id)}
+                  className={`cursor-pointer border-b py-1 text-left text-xs transition-colors ${
+                    active
+                      ? "border-[#392d37] font-medium text-[#392d37]"
+                      : "border-transparent text-[#6f6870] hover:border-[#c5cabb] hover:text-[#392d37]"
+                  }`}
+                >
+                  {sample.name}
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
 
-      <Separator />
+      <Separator className="bg-[#c5cabb]/75" />
 
       {/* Extraction Mode */}
-      <div className="space-y-2.5">
-        <Label className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+      <div className="space-y-3">
+        <span className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#6f6870]">
           Outline Mode
-        </Label>
-        <div className="grid grid-cols-3 gap-1 rounded-lg bg-zinc-900 p-1">
+        </span>
+        <div className="grid grid-cols-3 border-b border-[#c5cabb]">
           {(
             [
               ["edge", "Edge"],
@@ -159,10 +159,10 @@ export function OutlinePanel({
               key={mode}
               type="button"
               onClick={() => onChange({ ...settings, mode })}
-              className={`rounded-md px-2 py-1.5 text-xs font-medium transition-colors ${
+              className={`-mb-px cursor-pointer border-b-2 px-2 py-1.5 text-xs transition-colors ${
                 settings.mode === mode
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-zinc-400 hover:text-zinc-200"
+                  ? "border-[#392d37] font-medium text-[#392d37]"
+                  : "border-transparent text-[#6f6870] hover:text-[#392d37]"
               }`}
             >
               {label}
@@ -171,7 +171,9 @@ export function OutlinePanel({
         </div>
 
         <div className="flex items-center justify-between pt-1">
-          <Label className="text-xs text-zinc-300">Invert Light / Dark</Label>
+          <Label className="text-xs font-normal text-[#392d37]">
+            Invert light / dark
+          </Label>
           <Switch
             checked={settings.invert}
             onCheckedChange={(checked) =>
@@ -181,16 +183,16 @@ export function OutlinePanel({
         </div>
       </div>
 
-      <Separator />
+      <Separator className="bg-[#c5cabb]/75" />
 
-      {/* Detection & Simplification Sliders */}
+      {/* Tracing & Simplification */}
       <div className="space-y-4">
-        <Label className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-          Tracing & Simplification
-        </Label>
+        <span className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#6f6870]">
+          Tracing &amp; Simplification
+        </span>
 
         <ControlSlider
-          label="Noise Blur"
+          label="Noise blur"
           value={settings.blurRadius}
           min={0}
           max={4}
@@ -202,7 +204,7 @@ export function OutlinePanel({
         {(settings.mode === "edge" || settings.mode === "hybrid") && (
           <>
             <ControlSlider
-              label="Edge Sensitivity (Low)"
+              label="Edge sensitivity (low)"
               value={settings.lowThreshold}
               min={8}
               max={120}
@@ -215,7 +217,7 @@ export function OutlinePanel({
               }
             />
             <ControlSlider
-              label="Edge Strong (High)"
+              label="Edge strength (high)"
               value={settings.highThreshold}
               min={20}
               max={200}
@@ -233,8 +235,8 @@ export function OutlinePanel({
         {(settings.mode === "silhouette" || settings.mode === "hybrid") && (
           <>
             <div className="flex items-center justify-between">
-              <Label className="text-xs text-zinc-300">
-                Auto Threshold (Otsu)
+              <Label className="text-xs font-normal text-[#392d37]">
+                Auto threshold (Otsu)
               </Label>
               <Switch
                 checked={settings.autoThreshold}
@@ -245,7 +247,7 @@ export function OutlinePanel({
             </div>
             {!settings.autoThreshold && (
               <ControlSlider
-                label="Silhouette Threshold"
+                label="Silhouette threshold"
                 value={settings.silhouetteThreshold}
                 min={20}
                 max={235}
@@ -259,7 +261,7 @@ export function OutlinePanel({
         )}
 
         <ControlSlider
-          label="Polyline Simplification"
+          label="Polyline simplification"
           value={settings.simplification}
           min={0.4}
           max={8}
@@ -270,7 +272,7 @@ export function OutlinePanel({
         />
 
         <ControlSlider
-          label="Min Path Length"
+          label="Minimum path length"
           value={settings.minPathLength}
           min={3}
           max={40}
@@ -280,7 +282,7 @@ export function OutlinePanel({
         />
 
         <ControlSlider
-          label="Curve Smoothing"
+          label="Curve smoothing"
           value={settings.smoothing}
           min={0}
           max={2}

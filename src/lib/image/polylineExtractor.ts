@@ -194,16 +194,16 @@ export function detectCannyEdges(
           n2 = mag[idx + 1];
           break;
         case 1:
-          n1 = mag[idx - width + 1];
-          n2 = mag[idx + width - 1];
+          n1 = mag[idx + width + 1];
+          n2 = mag[idx - width - 1];
           break;
         case 2:
           n1 = mag[idx - width];
           n2 = mag[idx + width];
           break;
         case 3:
-          n1 = mag[idx - width - 1];
-          n2 = mag[idx + width + 1];
+          n1 = mag[idx + width - 1];
+          n2 = mag[idx - width + 1];
           break;
       }
 

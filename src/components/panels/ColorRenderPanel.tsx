@@ -24,7 +24,7 @@ interface ColorRenderPanelProps {
   onChange: (next: ColorSettings) => void;
 }
 
-function PartColorPicker({
+function PartColorRow({
   label,
   value,
   onSelect,
@@ -34,11 +34,11 @@ function PartColorPicker({
   onSelect: (hex: string) => void;
 }) {
   return (
-    <div className="space-y-2 rounded-lg border border-zinc-800/80 bg-zinc-900/40 p-2.5">
+    <div className="space-y-2 py-3 first:pt-0 last:pb-0">
       <div className="flex items-center justify-between">
-        <Label className="text-xs font-medium text-zinc-200">{label}</Label>
+        <Label className="text-xs font-medium text-[#392d37]">{label}</Label>
         <div className="flex items-center gap-2">
-          <span className="font-mono text-[11px] uppercase text-zinc-400">
+          <span className="font-mono text-[11px] uppercase text-[#6f6870]">
             {value}
           </span>
           <input
@@ -46,7 +46,7 @@ function PartColorPicker({
             value={value}
             onChange={(e) => onSelect(e.target.value)}
             aria-label={`${label} color`}
-            className="h-6 w-7 cursor-pointer rounded border border-zinc-700 bg-transparent p-0"
+            className="h-5 w-5 cursor-pointer rounded-full border border-[#c5cabb] bg-transparent p-0"
           />
         </div>
       </div>
@@ -60,10 +60,10 @@ function PartColorPicker({
               type="button"
               title={swatch.name}
               onClick={() => onSelect(swatch.hex)}
-              className={`size-5 rounded-full border transition-transform ${
+              className={`size-4.5 cursor-pointer rounded-full border transition-transform ${
                 active
-                  ? "scale-110 border-white ring-2 ring-primary/60"
-                  : "border-white/20 hover:scale-105"
+                  ? "scale-110 border-[#392d37] ring-2 ring-[#392d37]/30"
+                  : "border-[#392d37]/20 hover:scale-105"
               }`}
               style={{ backgroundColor: swatch.hex }}
             />
@@ -81,13 +81,13 @@ export function ColorRenderPanel({
   onChange,
 }: ColorRenderPanelProps) {
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {/* Filament Finish */}
       <div className="space-y-2.5">
-        <Label className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-          Filament Material Finish
-        </Label>
-        <div className="grid grid-cols-2 gap-1.5">
+        <span className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#6f6870]">
+          Filament Finish
+        </span>
+        <div className="grid grid-cols-2 gap-x-3 gap-y-2">
           {(Object.keys(FINISH_PRESETS) as FilamentFinish[]).map((key) => {
             const preset = FINISH_PRESETS[key];
             const active = colors.finish === key;
@@ -96,14 +96,16 @@ export function ColorRenderPanel({
                 key={key}
                 type="button"
                 onClick={() => onChange({ ...colors, finish: key })}
-                className={`rounded-lg border px-2.5 py-2 text-left transition-colors ${
+                className={`cursor-pointer border-b py-1.5 text-left transition-colors ${
                   active
-                    ? "border-primary bg-primary/15 text-white"
-                    : "border-zinc-800 bg-zinc-900/50 text-zinc-300 hover:border-zinc-700"
+                    ? "border-[#392d37] text-[#392d37]"
+                    : "border-[#c5cabb]/60 text-[#6f6870] hover:border-[#392d37]/50 hover:text-[#392d37]"
                 }`}
               >
-                <div className="text-xs font-medium">{preset.label}</div>
-                <div className="text-[10px] text-zinc-400">
+                <div className={`text-xs ${active ? "font-medium" : ""}`}>
+                  {preset.label}
+                </div>
+                <div className="text-[10px] text-[#6f6870]">
                   {preset.description}
                 </div>
               </button>
@@ -112,60 +114,60 @@ export function ColorRenderPanel({
         </div>
       </div>
 
-      <Separator />
+      <Separator className="bg-[#c5cabb]/75" />
 
-      {/* Multi-Part Filament Colors */}
-      <div className="space-y-2.5">
-        <div className="flex items-center justify-between">
-          <Label className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-            Part Filament Colors (3MF)
-          </Label>
-        </div>
+      {/* Multi-Part 3MF Filament Colors */}
+      <div className="space-y-1">
+        <span className="block pb-1 text-[11px] font-medium uppercase tracking-[0.08em] text-[#6f6870]">
+          Part Colors (3MF)
+        </span>
 
-        <PartColorPicker
-          label="Polyline Art"
-          value={colors.artworkColor}
-          onSelect={(artworkColor) => onChange({ ...colors, artworkColor })}
-        />
-
-        <PartColorPicker
-          label={
-            base.baseType === "flat-plate"
-              ? "Backing Plate"
-              : "Standing Pedestal"
-          }
-          value={colors.baseColor}
-          onSelect={(baseColor) => onChange({ ...colors, baseColor })}
-        />
-
-        {dimensions.includeFrame && (
-          <PartColorPicker
-            label="Outer Border Frame"
-            value={colors.frameColor}
-            onSelect={(frameColor) => onChange({ ...colors, frameColor })}
+        <div className="divide-y divide-[#c5cabb]/60">
+          <PartColorRow
+            label="Polyline Art"
+            value={colors.artworkColor}
+            onSelect={(artworkColor) => onChange({ ...colors, artworkColor })}
           />
-        )}
 
-        {base.baseType === "standing-base" && base.includeBackConnector && (
-          <PartColorPicker
-            label="Back Structural Connector"
-            value={colors.connectorColor}
-            onSelect={(connectorColor) =>
-              onChange({ ...colors, connectorColor })
+          <PartColorRow
+            label={
+              base.baseType === "flat-plate"
+                ? "Backing Plate"
+                : "Standing Pedestal"
             }
+            value={colors.baseColor}
+            onSelect={(baseColor) => onChange({ ...colors, baseColor })}
           />
-        )}
+
+          {dimensions.includeFrame && (
+            <PartColorRow
+              label="Outer Border Frame"
+              value={colors.frameColor}
+              onSelect={(frameColor) => onChange({ ...colors, frameColor })}
+            />
+          )}
+
+          {base.baseType === "standing-base" && base.includeBackConnector && (
+            <PartColorRow
+              label="Back Connector"
+              value={colors.connectorColor}
+              onSelect={(connectorColor) =>
+                onChange({ ...colors, connectorColor })
+              }
+            />
+          )}
+        </div>
       </div>
 
-      <Separator />
+      <Separator className="bg-[#c5cabb]/75" />
 
-      {/* Studio Backdrop & Grid */}
+      {/* Viewport Backdrop */}
       <div className="space-y-3">
-        <Label className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-          Studio Lighting & Bed
-        </Label>
+        <span className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#6f6870]">
+          Viewport Backdrop
+        </span>
 
-        <div className="grid grid-cols-3 gap-1 rounded-lg bg-zinc-900 p-1">
+        <div className="grid grid-cols-3 border-b border-[#c5cabb]">
           {(Object.keys(BACKDROP_PRESETS) as StudioBackdrop[]).map((key) => {
             const b = BACKDROP_PRESETS[key];
             return (
@@ -173,21 +175,21 @@ export function ColorRenderPanel({
                 key={key}
                 type="button"
                 onClick={() => onChange({ ...colors, backdrop: key })}
-                className={`rounded-md px-2 py-1.5 text-[11px] font-medium transition-colors ${
+                className={`-mb-px cursor-pointer border-b-2 px-2 py-1.5 text-xs transition-colors ${
                   colors.backdrop === key
-                    ? "bg-primary text-primary-foreground"
-                    : "text-zinc-400 hover:text-zinc-200"
+                    ? "border-[#392d37] font-medium text-[#392d37]"
+                    : "border-transparent text-[#6f6870] hover:text-[#392d37]"
                 }`}
               >
-                {b.label.split(" ")[0]}
+                {b.label}
               </button>
             );
           })}
         </div>
 
-        <div className="flex items-center justify-between">
-          <Label className="text-xs text-zinc-300">
-            Show 220×220 mm Build Plate
+        <div className="flex items-center justify-between pt-1">
+          <Label className="text-xs font-normal text-[#392d37]">
+            Show 220 × 220 mm bed grid
           </Label>
           <Switch
             checked={colors.showBuildPlate}

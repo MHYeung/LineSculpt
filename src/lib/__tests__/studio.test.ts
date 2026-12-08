@@ -71,6 +71,28 @@ describe("Polyline Extractor", () => {
     }
   });
 
+  it("preserves diagonal 45-degree and 135-degree edges in Canny NMS", () => {
+    const w = 96;
+    const h = 96;
+    const data = new Uint8ClampedArray(w * h * 4).fill(255);
+    // Draw a crisp diagonal X across the image
+    for (let i = 16; i < 80; i++) {
+      for (let d = -2; d <= 2; d++) {
+        const idx1 = ((i + d) * w + i) * 4;
+        const idx2 = ((i + d) * w + (w - 1 - i)) * 4;
+        data[idx1] = data[idx1 + 1] = data[idx1 + 2] = 10;
+        data[idx2] = data[idx2 + 1] = data[idx2 + 2] = 10;
+      }
+    }
+
+    const result = extractPolylinesFromImage(
+      { width: w, height: h, data },
+      { ...DEFAULT_OUTLINE_SETTINGS, mode: "edge", minPathLength: 10 }
+    );
+    expect(result.pathCount).toBeGreaterThanOrEqual(2);
+    expect(result.totalVertices).toBeGreaterThan(8);
+  });
+
   it("simplifies collinear points using RDP", () => {
     const dense = Array.from({ length: 25 }, (_, i) => ({
       x: i * 2,

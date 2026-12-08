@@ -25,7 +25,7 @@ export function Canvas2DPreview({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
-  const [imageOpacity, setImageOpacity] = useState(0.32);
+  const [imageOpacity, setImageOpacity] = useState(0.28);
   const draggingRef = useRef<{
     active: boolean;
     startX: number;
@@ -56,13 +56,14 @@ export function Canvas2DPreview({
       ctx.save();
       ctx.scale(dpr, dpr);
 
-      // Subtle drafting grid background
-      ctx.fillStyle = "#0e1117";
+      // OVERTEC sage-stone canvas backdrop
+      ctx.fillStyle = "#e0e4d5";
       ctx.fillRect(0, 0, w, h);
 
-      ctx.strokeStyle = "rgba(255,255,255,0.04)";
+      // Hairline drafting grid
+      ctx.strokeStyle = "rgba(57, 45, 55, 0.055)";
       ctx.lineWidth = 1;
-      const gridStep = 24;
+      const gridStep = 28;
       for (let gx = (w / 2 + pan.x) % gridStep; gx < w; gx += gridStep) {
         ctx.beginPath();
         ctx.moveTo(gx, 0);
@@ -76,7 +77,7 @@ export function Canvas2DPreview({
         ctx.stroke();
       }
 
-      const pad = 56;
+      const pad = 60;
       const availW = Math.max(40, w - pad * 2);
       const availH = Math.max(40, h - pad * 2);
       const artW = Math.max(10, dimensions.widthMm);
@@ -89,9 +90,9 @@ export function Canvas2DPreview({
       const left = w / 2 - drawW / 2 + pan.x;
       const top = h / 2 - drawH / 2 + pan.y;
 
-      // Artboard paper
-      ctx.fillStyle = "#171c26";
-      ctx.strokeStyle = "rgba(148,163,184,0.28)";
+      // OVERTEC paper drafting sheet
+      ctx.fillStyle = "#edf1e2";
+      ctx.strokeStyle = "#c5cabb";
       ctx.lineWidth = 1;
       ctx.fillRect(left, top, drawW, drawH);
       ctx.strokeRect(left, top, drawW, drawH);
@@ -104,20 +105,25 @@ export function Canvas2DPreview({
         ctx.restore();
       }
 
-      // Optional frame preview
+      // Optional frame guide
       if (dimensions.includeFrame) {
         const fw = dimensions.frameWidthMm * pxPerMm;
         ctx.save();
-        ctx.strokeStyle = "rgba(245, 158, 11, 0.7)";
+        ctx.strokeStyle = "rgba(81, 65, 77, 0.55)";
         ctx.lineWidth = fw;
         ctx.strokeRect(left - fw / 2, top - fw / 2, drawW + fw, drawH + fw);
         ctx.restore();
       }
 
-      // Polyline overlay
+      // Polyline overlay — if artworkColor is very light, ensure crisp contrast on paper
       if (polylineSet && polylineSet.paths.length > 0) {
         ctx.save();
-        ctx.strokeStyle = artworkColor;
+        const strokeHex =
+          artworkColor.toLowerCase() === "#edf1e2" ||
+          artworkColor.toLowerCase() === "#f7f7f2"
+            ? "#392d37"
+            : artworkColor;
+        ctx.strokeStyle = strokeHex;
         ctx.lineWidth = Math.max(1, dimensions.strokeWidthMm * pxPerMm);
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
@@ -142,7 +148,7 @@ export function Canvas2DPreview({
       }
 
       // Millimeter dimension callouts
-      ctx.fillStyle = "#94a3b8";
+      ctx.fillStyle = "#6f6870";
       ctx.font = "11px monospace";
       ctx.textAlign = "center";
       ctx.fillText(`${artW.toFixed(0)} mm`, left + drawW / 2, top - 12);
@@ -202,47 +208,45 @@ export function Canvas2DPreview({
     >
       <canvas ref={canvasRef} className="block h-full w-full" />
 
-      {/* Top-left overlay stats */}
-      <div className="pointer-events-none absolute top-3 left-3 flex flex-wrap items-center gap-2">
-        <div className="rounded-md border border-white/10 bg-black/60 px-2.5 py-1 text-xs text-zinc-200 backdrop-blur">
-          2D Polyline Vector{" "}
-          {polylineSet
-            ? `• ${polylineSet.pathCount} paths • ${polylineSet.totalVertices} pts`
-            : ""}
-        </div>
+      {/* Minimal borderless top-left metadata */}
+      <div className="pointer-events-none absolute top-3 left-4 flex items-center gap-2.5 text-[11px] text-[#6f6870]">
+        <span className="font-medium tracking-tight text-[#392d37]">
+          2D Vector
+        </span>
+        {polylineSet && (
+          <span className="font-mono">
+            {polylineSet.pathCount} paths · {polylineSet.totalVertices} pts
+          </span>
+        )}
         {isProcessing && (
-          <div className="rounded-md border border-amber-500/30 bg-amber-500/15 px-2 py-1 text-xs text-amber-200 backdrop-blur">
-            Tracing...
-          </div>
+          <span className="text-[#392d37]">· Tracing</span>
         )}
       </div>
 
-      {/* Bottom controls */}
+      {/* Minimal bottom controls */}
       <div
         onPointerDown={(e) => e.stopPropagation()}
-        className="absolute right-3 bottom-3 left-3 flex flex-wrap items-center justify-between gap-3 pointer-events-none"
+        className="pointer-events-none absolute right-4 bottom-3 left-4 flex flex-wrap items-center justify-between gap-3"
       >
-        <div className="pointer-events-auto flex items-center gap-3 rounded-lg border border-white/10 bg-black/65 px-3 py-1.5 backdrop-blur">
-          <span className="text-xs text-zinc-300 whitespace-nowrap">
-            Source Overlay
-          </span>
+        <div className="pointer-events-auto flex items-center gap-2.5 text-[11px] text-[#6f6870]">
+          <span className="whitespace-nowrap">Overlay</span>
           <Slider
-            className="w-24"
+            className="w-20"
             min={0}
             max={100}
             step={2}
             value={[Math.round(imageOpacity * 100)]}
             onValueChange={(val) => {
               const v = Array.isArray(val) ? val[0] : val;
-              setImageOpacity((v ?? 30) / 100);
+              setImageOpacity((v ?? 28) / 100);
             }}
           />
-          <span className="w-8 text-right font-mono text-xs text-zinc-400">
+          <span className="w-7 text-right font-mono">
             {Math.round(imageOpacity * 100)}%
           </span>
         </div>
 
-        <div className="pointer-events-auto flex items-center gap-1 rounded-lg border border-white/10 bg-black/65 p-1 backdrop-blur">
+        <div className="pointer-events-auto flex items-center gap-0.5 text-[#392d37]">
           <Button
             variant="ghost"
             size="icon-xs"
@@ -251,7 +255,7 @@ export function Canvas2DPreview({
           >
             <ZoomOut className="size-3.5" />
           </Button>
-          <span className="min-w-11 text-center font-mono text-xs text-zinc-300">
+          <span className="min-w-10 text-center font-mono text-[11px] text-[#6f6870]">
             {Math.round(zoom * 100)}%
           </span>
           <Button

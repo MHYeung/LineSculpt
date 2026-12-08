@@ -5,7 +5,6 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Camera, Maximize2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { BACKDROP_PRESETS, FINISH_PRESETS } from "@/lib/filamentPresets";
 import type { BuiltModel } from "@/lib/geometry/meshBuilder";
 import type { ColorSettings, PartKey } from "@/types/studio";
@@ -14,6 +13,7 @@ interface Viewport3DProps {
   model: BuiltModel | null;
   colors: ColorSettings;
   isBuilding: boolean;
+  frameTriggerKey: string;
 }
 
 type CameraPreset = "iso" | "front" | "top" | "side";
@@ -31,7 +31,12 @@ function getPartColor(key: PartKey, colors: ColorSettings): string {
   }
 }
 
-export function Viewport3D({ model, colors, isBuilding }: Viewport3DProps) {
+export function Viewport3D({
+  model,
+  colors,
+  isBuilding,
+  frameTriggerKey,
+}: Viewport3DProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<{
     renderer: THREE.WebGLRenderer;
@@ -39,8 +44,7 @@ export function Viewport3D({ model, colors, isBuilding }: Viewport3DProps) {
     camera: THREE.PerspectiveCamera;
     controls: OrbitControls;
     modelGroup: THREE.Group;
-    gridHelper: THREE.GridHelper;
-    plateBorder: THREE.LineLoop;
+    gridGroup: THREE.Group;
     floorMesh: THREE.Mesh;
     pmrem: THREE.PMREMGenerator;
     envRT: THREE.WebGLRenderTarget;
@@ -52,32 +56,48 @@ export function Viewport3D({ model, colors, isBuilding }: Viewport3DProps) {
 
     const box = new THREE.Box3().setFromObject(ctx.modelGroup);
     const center = new THREE.Vector3(0, 10, 0);
-    const size = new THREE.Vector3(120, 40, 120);
+    const sphere = new THREE.Sphere(center.clone(), 80);
     if (!box.isEmpty()) {
       box.getCenter(center);
-      box.getSize(size);
+      box.getBoundingSphere(sphere);
     }
 
-    const maxDim = Math.max(size.x, size.y, size.z, 60);
-    const dist = maxDim * 1.65;
+    const radius = Math.max(sphere.radius, 35);
+    const vFov = THREE.MathUtils.degToRad(ctx.camera.fov);
+    const aspect = Math.max(0.45, ctx.camera.aspect || 1);
+    const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
+    const limitingFov = Math.min(vFov, hFov);
+    const dist = (radius / Math.sin(limitingFov / 2)) * 1.28;
 
     ctx.controls.target.copy(center);
     switch (preset) {
       case "iso":
         ctx.camera.position.set(
-          center.x + dist * 0.65,
-          center.y + dist * 0.58,
-          center.z + dist * 0.78
+          center.x + dist * 0.56,
+          center.y + dist * 0.52,
+          center.z + dist * 0.65
         );
         break;
       case "front":
-        ctx.camera.position.set(center.x, center.y + dist * 0.12, center.z + dist);
+        ctx.camera.position.set(
+          center.x,
+          center.y + dist * 0.08,
+          center.z + dist
+        );
         break;
       case "top":
-        ctx.camera.position.set(center.x, center.y + dist * 1.15, center.z + 0.01);
+        ctx.camera.position.set(
+          center.x,
+          center.y + dist * 1.05,
+          center.z + 0.01
+        );
         break;
       case "side":
-        ctx.camera.position.set(center.x + dist, center.y + dist * 0.25, center.z);
+        ctx.camera.position.set(
+          center.x + dist,
+          center.y + dist * 0.16,
+          center.z
+        );
         break;
     }
     ctx.controls.update();
@@ -95,16 +115,16 @@ export function Viewport3D({ model, colors, isBuilding }: Viewport3DProps) {
     });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.04;
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
     scene.environment = envRT.texture;
-    scene.environmentIntensity = 0.65;
+    scene.environmentIntensity = 0.55;
 
     const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 4000);
     camera.position.set(140, 130, 175);
@@ -116,11 +136,11 @@ export function Viewport3D({ model, colors, isBuilding }: Viewport3DProps) {
     controls.minDistance = 20;
     controls.maxDistance = 900;
 
-    // Studio lighting
-    const hemi = new THREE.HemisphereLight(0xffffff, 0x334155, 0.5);
+    // Soft studio architectural lighting
+    const hemi = new THREE.HemisphereLight(0xfefdf8, 0x7c747a, 0.75);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xfffbeb, 1.9);
+    const keyLight = new THREE.DirectionalLight(0xfffdf5, 1.75);
     keyLight.position.set(140, 220, 150);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(2048, 2048);
@@ -134,16 +154,16 @@ export function Viewport3D({ model, colors, isBuilding }: Viewport3DProps) {
     keyLight.shadow.bias = -0.0005;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.75);
+    const rimLight = new THREE.DirectionalLight(0xeef2e6, 0.55);
     rimLight.position.set(-160, 120, -140);
     scene.add(rimLight);
 
-    // Shadow floor plane
+    // Shadow-receiving floor plane
     const floorGeom = new THREE.PlaneGeometry(1600, 1600);
     floorGeom.rotateX(-Math.PI / 2);
     const floorMat = new THREE.MeshStandardMaterial({
-      color: "#161a23",
-      roughness: 0.92,
+      color: "#d8dccb",
+      roughness: 0.96,
       metalness: 0.0,
     });
     const floorMesh = new THREE.Mesh(floorGeom, floorMat);
@@ -151,24 +171,8 @@ export function Viewport3D({ model, colors, isBuilding }: Viewport3DProps) {
     floorMesh.receiveShadow = true;
     scene.add(floorMesh);
 
-    // 220x220mm standard build-plate reference grid
-    const gridHelper = new THREE.GridHelper(220, 22, 0x3b82f6, 0x273042);
-    gridHelper.position.y = -0.02;
-    scene.add(gridHelper);
-
-    const borderGeom = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(-110, 0, -110),
-      new THREE.Vector3(110, 0, -110),
-      new THREE.Vector3(110, 0, 110),
-      new THREE.Vector3(-110, 0, 110),
-    ]);
-    const borderMat = new THREE.LineBasicMaterial({
-      color: 0x3b82f6,
-      transparent: true,
-      opacity: 0.5,
-    });
-    const plateBorder = new THREE.LineLoop(borderGeom, borderMat);
-    scene.add(plateBorder);
+    const gridGroup = new THREE.Group();
+    scene.add(gridGroup);
 
     const modelGroup = new THREE.Group();
     scene.add(modelGroup);
@@ -179,8 +183,7 @@ export function Viewport3D({ model, colors, isBuilding }: Viewport3DProps) {
       camera,
       controls,
       modelGroup,
-      gridHelper,
-      plateBorder,
+      gridGroup,
       floorMesh,
       pmrem,
       envRT,
@@ -213,9 +216,13 @@ export function Viewport3D({ model, colors, isBuilding }: Viewport3DProps) {
       controls.dispose();
       floorGeom.dispose();
       floorMat.dispose();
-      borderGeom.dispose();
-      borderMat.dispose();
-      gridHelper.dispose();
+      while (gridGroup.children.length > 0) {
+        const c = gridGroup.children[0] as THREE.LineSegments;
+        gridGroup.remove(c);
+        c.geometry?.dispose();
+        if (Array.isArray(c.material)) c.material.forEach((m) => m.dispose());
+        else c.material?.dispose();
+      }
       envRT.dispose();
       pmrem.dispose();
       renderer.dispose();
@@ -226,7 +233,7 @@ export function Viewport3D({ model, colors, isBuilding }: Viewport3DProps) {
     };
   }, []);
 
-  // Sync backdrop, build plate, materials, and model meshes
+  // Sync backdrop, build plate grid, materials, and model meshes
   useEffect(() => {
     const ctx = sceneRef.current;
     if (!ctx) return;
@@ -237,8 +244,38 @@ export function Viewport3D({ model, colors, isBuilding }: Viewport3DProps) {
       backdrop.floorHex
     );
 
-    ctx.gridHelper.visible = colors.showBuildPlate;
-    ctx.plateBorder.visible = colors.showBuildPlate;
+    // Rebuild muted 220x220mm build-plate grid in matching backdrop tones
+    while (ctx.gridGroup.children.length > 0) {
+      const c = ctx.gridGroup.children[0] as THREE.LineSegments;
+      ctx.gridGroup.remove(c);
+      c.geometry?.dispose();
+      if (Array.isArray(c.material)) c.material.forEach((m) => m.dispose());
+      else c.material?.dispose();
+    }
+
+    if (colors.showBuildPlate) {
+      const gridHelper = new THREE.GridHelper(
+        220,
+        22,
+        new THREE.Color(backdrop.gridPrimaryHex),
+        new THREE.Color(backdrop.gridSecondaryHex)
+      );
+      gridHelper.position.y = -0.02;
+      ctx.gridGroup.add(gridHelper);
+
+      const borderGeom = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(-110, 0, -110),
+        new THREE.Vector3(110, 0, -110),
+        new THREE.Vector3(110, 0, 110),
+        new THREE.Vector3(-110, 0, 110),
+      ]);
+      const borderMat = new THREE.LineBasicMaterial({
+        color: new THREE.Color(backdrop.gridPrimaryHex),
+        transparent: true,
+        opacity: 0.65,
+      });
+      ctx.gridGroup.add(new THREE.LineLoop(borderGeom, borderMat));
+    }
 
     // Clear previous meshes & dispose materials (geometries are owned by model prop)
     while (ctx.modelGroup.children.length > 0) {
@@ -272,15 +309,14 @@ export function Viewport3D({ model, colors, isBuilding }: Viewport3DProps) {
     }
   }, [model, colors]);
 
-  // Reframe camera gently when switching base modes or first load
-  const prevPartCountRef = useRef(0);
+  const lastFramedKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!model) return;
-    if (prevPartCountRef.current === 0) {
+    if (!model || model.parts.length === 0) return;
+    if (lastFramedKeyRef.current !== frameTriggerKey) {
+      lastFramedKeyRef.current = frameTriggerKey;
       setCameraPreset("iso");
     }
-    prevPartCountRef.current = model.parts.length;
-  }, [model, setCameraPreset]);
+  }, [model, frameTriggerKey, setCameraPreset]);
 
   const handleSnapshot = () => {
     const ctx = sceneRef.current;
@@ -289,28 +325,38 @@ export function Viewport3D({ model, colors, isBuilding }: Viewport3DProps) {
     const dataUrl = ctx.renderer.domElement.toDataURL("image/png");
     const a = document.createElement("a");
     a.href = dataUrl;
-    a.download = "polyline-3d-render.png";
+    a.download = "overtec-polyline-render.png";
     a.click();
   };
+
+  const isDark = BACKDROP_PRESETS[colors.backdrop].isDark;
+  const hudInk = isDark ? "text-[#edf1e2]" : "text-[#392d37]";
+  const hudMuted = isDark ? "text-[#b6afb5]" : "text-[#6f6870]";
+  const hudHover = isDark
+    ? "hover:text-white"
+    : "hover:text-[#392d37]";
 
   return (
     <div className="relative h-full w-full overflow-hidden">
       <div ref={containerRef} className="h-full w-full" />
 
-      {/* Top-left HUD */}
-      <div className="pointer-events-none absolute top-3 left-3 flex items-center gap-2">
-        <div className="rounded-md border border-white/10 bg-black/60 px-2.5 py-1 text-xs text-zinc-200 backdrop-blur">
-          3D Filament Preview {colors.showBuildPlate ? "• 220×220 mm Bed" : ""}
-        </div>
-        {isBuilding && (
-          <div className="rounded-md border border-sky-500/30 bg-sky-500/15 px-2 py-1 text-xs text-sky-200 backdrop-blur">
-            Extruding...
-          </div>
+      {/* Minimal borderless top-left metadata */}
+      <div
+        className={`pointer-events-none absolute top-3 left-4 flex items-center gap-2 text-[11px] ${hudMuted}`}
+      >
+        <span className={`font-medium tracking-tight ${hudInk}`}>
+          3D Preview
+        </span>
+        {colors.showBuildPlate && (
+          <span className="font-mono">220 × 220 mm</span>
         )}
+        {isBuilding && <span className={hudInk}>· Updating</span>}
       </div>
 
-      {/* Top-right camera presets + snapshot */}
-      <div className="absolute top-3 right-3 flex flex-wrap items-center gap-1 rounded-lg border border-white/10 bg-black/60 p-1 backdrop-blur">
+      {/* Minimal borderless camera controls */}
+      <div
+        className={`absolute top-2.5 right-3 flex items-center gap-2 text-[11px] ${hudMuted}`}
+      >
         {(
           [
             ["iso", "Iso"],
@@ -319,39 +365,39 @@ export function Viewport3D({ model, colors, isBuilding }: Viewport3DProps) {
             ["side", "Side"],
           ] as Array<[CameraPreset, string]>
         ).map(([key, label]) => (
-          <Button
+          <button
             key={key}
-            variant="ghost"
-            size="xs"
-            className="text-zinc-200 hover:text-white"
+            type="button"
             onClick={() => setCameraPreset(key)}
+            className={`cursor-pointer px-1 py-0.5 transition-colors ${hudHover}`}
           >
             {label}
-          </Button>
+          </button>
         ))}
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className="text-zinc-200 hover:text-white"
+        <span className="opacity-35">|</span>
+        <button
+          type="button"
           onClick={() => setCameraPreset("iso")}
           title="Fit Model"
+          className={`cursor-pointer p-1 transition-colors ${hudHover}`}
         >
           <Maximize2 className="size-3.5" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="xs"
-          className="text-zinc-200 hover:text-white"
+        </button>
+        <button
+          type="button"
           onClick={handleSnapshot}
           title="Save Render PNG"
+          className={`flex cursor-pointer items-center gap-1 px-1 py-0.5 transition-colors ${hudHover}`}
         >
           <Camera className="size-3.5" />
-          PNG
-        </Button>
+          <span>PNG</span>
+        </button>
       </div>
 
-      <div className="pointer-events-none absolute bottom-3 left-3 rounded-md bg-black/45 px-2 py-1 text-[11px] text-zinc-400 backdrop-blur">
-        Drag to orbit • Scroll to zoom • Right-drag to pan
+      <div
+        className={`pointer-events-none absolute bottom-3 left-4 text-[11px] opacity-75 ${hudMuted}`}
+      >
+        Drag to orbit · Scroll to zoom · Right-drag to pan
       </div>
     </div>
   );
