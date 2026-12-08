@@ -57,7 +57,7 @@ export function preparePartsForSlicer(
   }
 
   // Lay-flat mode for slotted-separate standing assembly:
-  // - Base stand uses (x, -z, y) and sits at front/bottom of bed (negative Y)
+  // - Base stand (+ embossed nametag atop pedestal) uses (x, -z, y) and sits at front/bottom of bed
   // - Upright art/frame keeps (x, y, z) -> already lying flat with Z = thickness!
   const upperBox = new THREE.Box3();
   const upperParts: SlicerPart[] = [];
@@ -65,7 +65,7 @@ export function preparePartsForSlicer(
 
   for (const p of parts) {
     const g = p.geometry.clone();
-    if (p.key === "base") {
+    if (p.key === "base" || p.key === "nametag") {
       const pos = g.getAttribute("position");
       for (let i = 0; i < pos.count; i++) {
         const x = pos.getX(i);
@@ -76,10 +76,6 @@ export function preparePartsForSlicer(
       pos.needsUpdate = true;
       g.computeVertexNormals();
       g.computeBoundingBox();
-      if (g.boundingBox) {
-        g.translate(0, 0, -g.boundingBox.min.z);
-        g.computeBoundingBox();
-      }
       baseParts.push({ key: p.key, label: p.label, geometry: g });
     } else {
       g.computeBoundingBox();
@@ -87,6 +83,20 @@ export function preparePartsForSlicer(
         upperBox.union(g.boundingBox);
       }
       upperParts.push({ key: p.key, label: p.label, geometry: g });
+    }
+  }
+
+  // Align base+nametag assembly bottom (minZ of pedestal) to Z = 0 together
+  let baseMinZ = Infinity;
+  for (const b of baseParts) {
+    if (b.geometry.boundingBox) {
+      baseMinZ = Math.min(baseMinZ, b.geometry.boundingBox.min.z);
+    }
+  }
+  if (Number.isFinite(baseMinZ) && Math.abs(baseMinZ) > 1e-4) {
+    for (const b of baseParts) {
+      b.geometry.translate(0, 0, -baseMinZ);
+      b.geometry.computeBoundingBox();
     }
   }
 

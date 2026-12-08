@@ -35,6 +35,8 @@ function getColorForPart(key: PartKey, colors: ColorSettings): string {
       return colors.frameColor;
     case "base":
       return colors.baseColor;
+    case "nametag":
+      return colors.nametagColor;
   }
 }
 

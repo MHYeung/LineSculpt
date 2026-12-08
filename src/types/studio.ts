@@ -55,6 +55,16 @@ export type PlateShape =
   | "circle"
   | "contour-fitted";
 export type StandingAttachment = "slotted-separate" | "fused-pedestal";
+export type SnapFitMode = "snap" | "snug" | "easy";
+
+export const SNAP_FIT_MODES: Record<
+  SnapFitMode,
+  { label: string; clearanceMm: number }
+> = {
+  snap: { label: "Snap", clearanceMm: 0.1 },
+  snug: { label: "Snug", clearanceMm: 0.15 },
+  easy: { label: "Easy", clearanceMm: 0.25 },
+};
 
 export interface BaseSettings {
   baseType: BaseType;
@@ -68,6 +78,11 @@ export interface BaseSettings {
   standHeightMm: number;
   slotClearanceMm: number;
   slotDepthMm: number;
+  snapFitMode: SnapFitMode;
+  evaPadsEnabled: boolean;
+  evaPadDiameterMm: number;
+  evaPadDepthMm: number;
+  nameTagText: string;
 }
 
 export type FilamentFinish =
@@ -81,12 +96,13 @@ export type StudioBackdrop =
   | "overtec-ink"
   | "light-gallery";
 
-export type PartKey = "artwork" | "frame" | "base";
+export type PartKey = "artwork" | "frame" | "base" | "nametag";
 
 export interface ColorSettings {
   artworkColor: string;
   frameColor: string;
   baseColor: string;
+  nametagColor: string;
   finish: FilamentFinish;
   backdrop: StudioBackdrop;
   showBuildPlate: boolean;
@@ -180,7 +196,6 @@ export function computeScaledDimensions(
   standDepthMm: number;
   standHeightMm: number;
   slotDepthMm: number;
-  slotClearanceMm: number;
 } {
   const clamped = clampScalePercent(scalePercent);
   const k = clamped / 100;
@@ -198,13 +213,12 @@ export function computeScaledDimensions(
     widthMm: Math.max(10, widthMm),
     heightMm: Math.max(10, heightMm),
     frameWidthMm: round1(Math.max(1.6, Math.min(7, 3.0 * k))),
-    plateMarginMm: round1(Math.max(3, Math.min(18, 8 * k))),
+    plateMarginMm: round1(Math.max(4, Math.min(20, 8 * k))),
     cornerRadiusMm: round1(Math.max(2, Math.min(18, 8 * k))),
-    standWidthMm: round1(Math.max(36, widthMm + 12 * k)),
-    standDepthMm: round1(Math.max(18, Math.min(64, 34 * k))),
-    standHeightMm: round1(Math.max(7, Math.min(22, 12 * k))),
-    slotDepthMm: round1(Math.max(3, Math.min(11, 6 * k))),
-    slotClearanceMm: 0.2,
+    standWidthMm: round1(Math.max(40, widthMm + 14 * k)),
+    standDepthMm: round1(Math.max(26, Math.min(72, 44 * k))),
+    standHeightMm: round1(Math.max(11, Math.min(26, 16 * k))),
+    slotDepthMm: round1(Math.max(5.5, Math.min(14, 9 * k))),
   };
 }
 
@@ -232,30 +246,36 @@ export const DEFAULT_DIMENSION_SETTINGS: DimensionSettings = {
   widthMm: 120,
   heightMm: 120,
   strokeWidthMm: 1.8,
-  extrusionDepthMm: 4.0,
+  extrusionDepthMm: 5.0,
   includeFrame: false,
   frameWidthMm: 3.0,
-  frameDepthMm: 4.0,
+  frameDepthMm: 5.0,
 };
 
 export const DEFAULT_BASE_SETTINGS: BaseSettings = {
   baseType: "flat-plate",
   plateShape: "rounded-rect",
-  plateThicknessMm: 2.4,
+  plateThicknessMm: 3.0,
   plateMarginMm: 8,
   cornerRadiusMm: 8,
   standingAttachment: "slotted-separate",
-  standWidthMm: 132,
-  standDepthMm: 34,
-  standHeightMm: 12,
-  slotClearanceMm: 0.2,
-  slotDepthMm: 6,
+  standWidthMm: 134,
+  standDepthMm: 44,
+  standHeightMm: 16,
+  slotClearanceMm: SNAP_FIT_MODES.snap.clearanceMm,
+  slotDepthMm: 9,
+  snapFitMode: "snap",
+  evaPadsEnabled: true,
+  evaPadDiameterMm: 10,
+  evaPadDepthMm: 1.0,
+  nameTagText: "",
 };
 
 export const DEFAULT_COLOR_SETTINGS: ColorSettings = {
   artworkColor: "#392d37",
   frameColor: "#51414d",
   baseColor: "#edf1e2",
+  nametagColor: "#392d37",
   finish: "matte-pla",
   backdrop: "overtec-paper",
   showBuildPlate: true,
