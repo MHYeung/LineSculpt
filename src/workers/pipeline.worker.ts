@@ -1,10 +1,15 @@
 import { extractPolylinesFromImage } from "@/lib/image/polylineExtractor";
+import { connectPolylines } from "@/lib/geometry/connectPolylines";
 import {
   buildContourPlatePolygons,
   buildUnionedStrokePolygons,
 } from "@/lib/geometry/strokePolygons";
 import type { MultiPolygon } from "polygon-clipping";
-import type { OutlineSettings, PolylineSet } from "@/types/studio";
+import type {
+  HumanMaskData,
+  OutlineSettings,
+  PolylineSet,
+} from "@/types/studio";
 
 export type WorkerRequest =
   | {
@@ -14,6 +19,10 @@ export type WorkerRequest =
       height: number;
       data: Uint8ClampedArray;
       settings: OutlineSettings;
+      humanMask: HumanMaskData | null;
+      widthMm: number;
+      heightMm: number;
+      strokeWidthMm: number;
     }
   | {
       type: "build-polygons";
@@ -48,10 +57,20 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
   const msg = event.data;
   try {
     if (msg.type === "extract-polylines") {
-      const polylineSet = extractPolylinesFromImage(
+      const extracted = extractPolylinesFromImage(
         { width: msg.width, height: msg.height, data: msg.data },
-        msg.settings
+        msg.settings,
+        msg.humanMask
       );
+      const polylineSet = msg.settings.connectIslands
+        ? connectPolylines(
+            extracted,
+            msg.widthMm,
+            msg.heightMm,
+            msg.strokeWidthMm
+          )
+        : extracted;
+
       const response: WorkerResponse = {
         type: "polylines-result",
         requestId: msg.requestId,

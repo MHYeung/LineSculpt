@@ -1,17 +1,26 @@
-export type OutlineMode = "edge" | "silhouette" | "hybrid";
+export type OutlinePreset = "minimal" | "balanced" | "detailed";
 
 export interface OutlineSettings {
-  mode: OutlineMode;
-  blurRadius: number;
-  lowThreshold: number;
-  highThreshold: number;
-  silhouetteThreshold: number;
-  autoThreshold: boolean;
+  preset: OutlinePreset;
+  /** 0..100: controls how many interior lines and fine features are traced */
+  detail: number;
+  /** 0..100: controls noise blur, RDP simplification, and Chaikin corner smoothing */
+  smoothness: number;
+  /** Automatically segment, highlight, and isolate the human body when detected */
+  focusHumanBody: boolean;
+  /** Stitch gaps and bridge floating islands into one continuous printable mesh */
+  connectIslands: boolean;
   invert: boolean;
-  simplification: number;
-  minPathLength: number;
-  smoothing: number;
   maxProcessSize: number;
+}
+
+export interface HumanMaskData {
+  width: number;
+  height: number;
+  /** Normalized confidence [0..1] per pixel */
+  mask: Float32Array;
+  personDetected: boolean;
+  coverage: number;
 }
 
 export interface DimensionSettings {
@@ -77,9 +86,12 @@ export interface Point2D {
   y: number;
 }
 
+export type PolylineRole = "body-contour" | "detail" | "bridge";
+
 export interface PolylinePath {
   points: Point2D[];
   closed: boolean;
+  role?: PolylineRole;
 }
 
 export interface PolylineSet {
@@ -90,6 +102,9 @@ export interface PolylineSet {
   aspectRatio: number;
   totalVertices: number;
   pathCount: number;
+  personDetected: boolean;
+  humanCoverage: number;
+  bridgeCount: number;
 }
 
 /** polygon-clipping MultiPolygon: Array<Polygon>, Polygon = Array<Ring>, Ring = Array<[x, y]> */
@@ -119,24 +134,22 @@ export interface ModelStats {
   warnings: PrintabilityWarning[];
 }
 
-export interface StudioDefaults {
-  outline: OutlineSettings;
-  dimensions: DimensionSettings;
-  base: BaseSettings;
-  colors: ColorSettings;
-}
+export const OUTLINE_PRESETS: Record<
+  OutlinePreset,
+  { label: string; detail: number; smoothness: number }
+> = {
+  minimal: { label: "Minimal", detail: 24, smoothness: 72 },
+  balanced: { label: "Balanced", detail: 55, smoothness: 48 },
+  detailed: { label: "Detailed", detail: 84, smoothness: 26 },
+};
 
 export const DEFAULT_OUTLINE_SETTINGS: OutlineSettings = {
-  mode: "edge",
-  blurRadius: 1.2,
-  lowThreshold: 32,
-  highThreshold: 90,
-  silhouetteThreshold: 128,
-  autoThreshold: true,
+  preset: "balanced",
+  detail: OUTLINE_PRESETS.balanced.detail,
+  smoothness: OUTLINE_PRESETS.balanced.smoothness,
+  focusHumanBody: true,
+  connectIslands: true,
   invert: false,
-  simplification: 1.8,
-  minPathLength: 6,
-  smoothing: 1,
   maxProcessSize: 480,
 };
 

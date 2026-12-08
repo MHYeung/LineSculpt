@@ -1,4 +1,5 @@
 import type {
+  HumanMaskData,
   OutlineSettings,
   Point2D,
   PolylinePath,
@@ -9,6 +10,35 @@ export interface ImageBufferInput {
   width: number;
   height: number;
   data: Uint8ClampedArray;
+}
+
+export interface ResolvedExtractionParams {
+  blurRadius: number;
+  highPercentile: number;
+  lowRatio: number;
+  simplification: number;
+  minPathLength: number;
+  smoothingPasses: number;
+}
+
+/**
+ * Map the 2 simplified user sliders (detail 0..100, smoothness 0..100)
+ * into tuned computer vision parameters.
+ */
+export function resolveExtractionParams(
+  settings: OutlineSettings
+): ResolvedExtractionParams {
+  const detail = Math.max(0, Math.min(100, settings.detail)) / 100;
+  const smooth = Math.max(0, Math.min(100, settings.smoothness)) / 100;
+
+  return {
+    blurRadius: 0.5 + smooth * 1.9,
+    highPercentile: 0.94 - detail * 0.2, // 0.94 (minimal) -> 0.74 (detailed)
+    lowRatio: 0.42,
+    simplification: 0.7 + smooth * 3.5, // 0.7px -> 4.2px
+    minPathLength: Math.round(16 - detail * 11), // 16px -> 5px
+    smoothingPasses: smooth < 0.2 ? 0 : smooth < 0.65 ? 1 : 2,
+  };
 }
 
 /**
@@ -67,7 +97,6 @@ export function gaussianBlur(
   const temp = new Float32Array(width * height);
   const dst = new Float32Array(width * height);
 
-  // Horizontal pass
   for (let y = 0; y < height; y++) {
     const rowOffset = y * width;
     for (let x = 0; x < width; x++) {
@@ -80,7 +109,6 @@ export function gaussianBlur(
     }
   }
 
-  // Vertical pass
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       let acc = 0;
@@ -96,63 +124,286 @@ export function gaussianBlur(
 }
 
 /**
- * Compute Otsu's optimal binary threshold on [0..255] grayscale buffer.
+ * Resample a HumanMaskData confidence buffer onto target width x height via bilinear interpolation.
  */
-export function computeOtsuThreshold(gray: Float32Array): number {
-  const hist = new Uint32Array(256);
-  for (let i = 0; i < gray.length; i++) {
-    const v = Math.max(0, Math.min(255, Math.round(gray[i])));
-    hist[v]++;
+export function resampleMask(
+  maskData: HumanMaskData,
+  targetWidth: number,
+  targetHeight: number
+): Float32Array {
+  if (maskData.width === targetWidth && maskData.height === targetHeight) {
+    return new Float32Array(maskData.mask);
   }
+  const out = new Float32Array(targetWidth * targetHeight);
+  const sw = maskData.width;
+  const sh = maskData.height;
+  const src = maskData.mask;
 
-  const total = gray.length;
-  let sumAll = 0;
-  for (let t = 0; t < 256; t++) {
-    sumAll += t * hist[t];
-  }
+  for (let y = 0; y < targetHeight; y++) {
+    const sy = (y / Math.max(1, targetHeight - 1)) * (sh - 1);
+    const y0 = Math.floor(sy);
+    const y1 = Math.min(sh - 1, y0 + 1);
+    const fy = sy - y0;
 
-  let sumB = 0;
-  let wB = 0;
-  let maxVar = -1;
-  let bestThreshold = 128;
+    for (let x = 0; x < targetWidth; x++) {
+      const sx = (x / Math.max(1, targetWidth - 1)) * (sw - 1);
+      const x0 = Math.floor(sx);
+      const x1 = Math.min(sw - 1, x0 + 1);
+      const fx = sx - x0;
 
-  for (let t = 0; t < 256; t++) {
-    wB += hist[t];
-    if (wB === 0) continue;
-    const wF = total - wB;
-    if (wF === 0) break;
+      const v00 = src[y0 * sw + x0];
+      const v10 = src[y0 * sw + x1];
+      const v01 = src[y1 * sw + x0];
+      const v11 = src[y1 * sw + x1];
 
-    sumB += t * hist[t];
-    const mB = sumB / wB;
-    const mF = (sumAll - sumB) / wF;
-    const betweenVar = wB * wF * (mB - mF) * (mB - mF);
-    if (betweenVar > maxVar) {
-      maxVar = betweenVar;
-      bestThreshold = t;
+      const top = v00 + (v10 - v00) * fx;
+      const bot = v01 + (v11 - v01) * fx;
+      out[y * targetWidth + x] = top + (bot - top) * fy;
     }
   }
-
-  return bestThreshold;
+  return out;
 }
 
 /**
- * Canny edge detection returning a binary edge map (0 or 1).
+ * Erode a binary mask by `radius` pixels so interior edges stay cleanly inside the silhouette.
  */
-export function detectCannyEdges(
+export function erodeBinaryMask(
+  mask: Float32Array,
+  width: number,
+  height: number,
+  threshold: number,
+  radius: number
+): Uint8Array {
+  const bin = new Uint8Array(width * height);
+  for (let i = 0; i < bin.length; i++) {
+    bin[i] = mask[i] >= threshold ? 1 : 0;
+  }
+  if (radius <= 0) return bin;
+
+  const out = new Uint8Array(width * height);
+  const r2 = radius * radius;
+  for (let y = radius; y < height - radius; y++) {
+    for (let x = radius; x < width - radius; x++) {
+      const idx = y * width + x;
+      if (bin[idx] === 0) continue;
+      let keep = true;
+      for (let dy = -radius; dy <= radius && keep; dy++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+          if (dx * dx + dy * dy > r2) continue;
+          if (bin[(y + dy) * width + (x + dx)] === 0) {
+            keep = false;
+            break;
+          }
+        }
+      }
+      if (keep) out[idx] = 1;
+    }
+  }
+  return out;
+}
+
+/**
+ * Trace clean closed iso-contours from a scalar confidence field [0..1] using Marching Squares.
+ * Zero-pads the boundary by 1 pixel so silhouettes touching image borders always close cleanly.
+ */
+export function traceMarchingSquaresContour(
+  field: Float32Array,
+  width: number,
+  height: number,
+  level = 0.5
+): PolylinePath[] {
+  const pw = width + 2;
+  const ph = height + 2;
+  const grid = new Float32Array(pw * ph);
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      grid[(y + 1) * pw + (x + 1)] = field[y * width + x];
+    }
+  }
+
+  const interp = (v1: number, v2: number): number => {
+    const diff = v2 - v1;
+    if (Math.abs(diff) < 1e-6) return 0.5;
+    const t = (level - v1) / diff;
+    return Math.max(0.001, Math.min(0.999, t));
+  };
+
+  interface Seg {
+    a: Point2D;
+    b: Point2D;
+    ak: string;
+    bk: string;
+  }
+
+  const segments: Seg[] = [];
+  const keyOf = (x: number, y: number) =>
+    `${Math.round(x * 1000)},${Math.round(y * 1000)}`;
+
+  for (let y = 0; y < ph - 1; y++) {
+    for (let x = 0; x < pw - 1; x++) {
+      const tl = grid[y * pw + x];
+      const tr = grid[y * pw + x + 1];
+      const br = grid[(y + 1) * pw + x + 1];
+      const bl = grid[(y + 1) * pw + x];
+
+      const idx =
+        (tl >= level ? 8 : 0) |
+        (tr >= level ? 4 : 0) |
+        (br >= level ? 2 : 0) |
+        (bl >= level ? 1 : 0);
+
+      if (idx === 0 || idx === 15) continue;
+
+      // Edge points in original image pixel coords (subtract 1 for padding)
+      const ox = x - 1;
+      const oy = y - 1;
+      const topPt = (): Point2D => ({ x: ox + interp(tl, tr), y: oy });
+      const rightPt = (): Point2D => ({ x: ox + 1, y: oy + interp(tr, br) });
+      const bottomPt = (): Point2D => ({ x: ox + interp(bl, br), y: oy + 1 });
+      const leftPt = (): Point2D => ({ x: ox, y: oy + interp(tl, bl) });
+
+      const addSeg = (p1: Point2D, p2: Point2D) => {
+        const c1 = {
+          x: Math.max(0, Math.min(width - 1, p1.x)),
+          y: Math.max(0, Math.min(height - 1, p1.y)),
+        };
+        const c2 = {
+          x: Math.max(0, Math.min(width - 1, p2.x)),
+          y: Math.max(0, Math.min(height - 1, p2.y)),
+        };
+        const ak = keyOf(c1.x, c1.y);
+        const bk = keyOf(c2.x, c2.y);
+        if (ak === bk) return;
+        segments.push({ a: c1, b: c2, ak, bk });
+      };
+
+      const center = (tl + tr + br + bl) * 0.25;
+      switch (idx) {
+        case 1:
+        case 14:
+          addSeg(leftPt(), bottomPt());
+          break;
+        case 2:
+        case 13:
+          addSeg(bottomPt(), rightPt());
+          break;
+        case 3:
+        case 12:
+          addSeg(leftPt(), rightPt());
+          break;
+        case 4:
+        case 11:
+          addSeg(topPt(), rightPt());
+          break;
+        case 5:
+          if (center >= level) {
+            addSeg(leftPt(), topPt());
+            addSeg(bottomPt(), rightPt());
+          } else {
+            addSeg(leftPt(), bottomPt());
+            addSeg(topPt(), rightPt());
+          }
+          break;
+        case 6:
+        case 9:
+          addSeg(topPt(), bottomPt());
+          break;
+        case 7:
+        case 8:
+          addSeg(leftPt(), topPt());
+          break;
+        case 10:
+          if (center >= level) {
+            addSeg(topPt(), rightPt());
+            addSeg(leftPt(), bottomPt());
+          } else {
+            addSeg(leftPt(), topPt());
+            addSeg(rightPt(), bottomPt());
+          }
+          break;
+      }
+    }
+  }
+
+  // Chain segments into closed loops / polylines via adjacency map
+  const adj = new Map<string, number[]>();
+  for (let i = 0; i < segments.length; i++) {
+    const s = segments[i];
+    const la = adj.get(s.ak) ?? [];
+    la.push(i);
+    adj.set(s.ak, la);
+
+    const lb = adj.get(s.bk) ?? [];
+    lb.push(i);
+    adj.set(s.bk, lb);
+  }
+
+  const used = new Uint8Array(segments.length);
+  const paths: PolylinePath[] = [];
+
+  for (let i = 0; i < segments.length; i++) {
+    if (used[i]) continue;
+    used[i] = 1;
+    const first = segments[i];
+    const pts: Point2D[] = [first.a, first.b];
+    const startKey = first.ak;
+    let curKey = first.bk;
+
+    while (curKey !== startKey) {
+      const candidates = adj.get(curKey);
+      if (!candidates) break;
+      let nextIdx = -1;
+      for (const c of candidates) {
+        if (!used[c]) {
+          nextIdx = c;
+          break;
+        }
+      }
+      if (nextIdx === -1) break;
+      used[nextIdx] = 1;
+      const seg = segments[nextIdx];
+      if (seg.ak === curKey) {
+        pts.push(seg.b);
+        curKey = seg.bk;
+      } else {
+        pts.push(seg.a);
+        curKey = seg.ak;
+      }
+    }
+
+    const closed = curKey === startKey && pts.length >= 4;
+    if (closed && pts.length > 3) {
+      pts.pop(); // remove duplicate closing vertex
+    }
+    paths.push({ points: pts, closed, role: "body-contour" });
+  }
+
+  return paths;
+}
+
+/**
+ * Percentile-adaptive Canny edge detection returning a binary edge map (0 or 1).
+ * Optional `regionMask` restricts threshold statistics & edge hysteresis to foreground pixels.
+ */
+export function detectAdaptiveCannyEdges(
   gray: Float32Array,
   width: number,
   height: number,
-  lowThreshold: number,
-  highThreshold: number
+  highPercentile: number,
+  lowRatio: number,
+  regionMask?: Uint8Array
 ): Uint8Array {
   const len = width * height;
   const mag = new Float32Array(len);
-  const dir = new Uint8Array(len); // 0: 0deg, 1: 45deg, 2: 90deg, 3: 135deg
+  const dir = new Uint8Array(len);
 
   for (let y = 1; y < height - 1; y++) {
     const row = y * width;
     for (let x = 1; x < width - 1; x++) {
       const idx = row + x;
+      if (regionMask && regionMask[idx] === 0) continue;
+
       const tl = gray[idx - width - 1];
       const tc = gray[idx - width];
       const tr = gray[idx - width + 1];
@@ -164,7 +415,6 @@ export function detectCannyEdges(
 
       const gx = -tl + tr - 2 * ml + 2 * mr - bl + br;
       const gy = -tl - 2 * tc - tr + bl + 2 * bc + br;
-      // Scale down Sobel factor (~4) to map nicely to 0..255 thresholds
       mag[idx] = Math.hypot(gx, gy) * 0.25;
 
       let angle = (Math.atan2(gy, gx) * 180) / Math.PI;
@@ -179,12 +429,14 @@ export function detectCannyEdges(
 
   // Non-maximum suppression
   const nms = new Float32Array(len);
+  const nonZeroMags: number[] = [];
+
   for (let y = 1; y < height - 1; y++) {
     const row = y * width;
     for (let x = 1; x < width - 1; x++) {
       const idx = row + x;
       const m = mag[idx];
-      if (m <= 0) continue;
+      if (m <= 1.5) continue;
 
       let n1 = 0;
       let n2 = 0;
@@ -209,14 +461,22 @@ export function detectCannyEdges(
 
       if (m >= n1 && m >= n2) {
         nms[idx] = m;
+        nonZeroMags.push(m);
       }
     }
   }
 
-  // Double threshold + hysteresis
-  const lo = Math.min(lowThreshold, highThreshold);
-  const hi = Math.max(lowThreshold, highThreshold);
-  const edges = new Uint8Array(len); // 0: none, 1: weak, 2: strong
+  if (nonZeroMags.length === 0) return new Uint8Array(len);
+
+  nonZeroMags.sort((a, b) => a - b);
+  const pIdx = Math.min(
+    nonZeroMags.length - 1,
+    Math.max(0, Math.floor(nonZeroMags.length * highPercentile))
+  );
+  const hi = Math.max(12, Math.min(135, nonZeroMags[pIdx]));
+  const lo = Math.max(5, hi * lowRatio);
+
+  const edges = new Uint8Array(len);
   const queue: number[] = [];
 
   for (let i = 0; i < len; i++) {
@@ -228,7 +488,6 @@ export function detectCannyEdges(
     }
   }
 
-  // BFS hysteresis
   let head = 0;
   while (head < queue.length) {
     const idx = queue[head++];
@@ -256,40 +515,6 @@ export function detectCannyEdges(
     if (edges[i] === 2) result[i] = 1;
   }
   return result;
-}
-
-/**
- * Extract silhouette boundaries from thresholded binary foreground mask.
- */
-export function detectSilhouetteBoundaries(
-  gray: Float32Array,
-  width: number,
-  height: number,
-  threshold: number
-): Uint8Array {
-  const len = width * height;
-  const fg = new Uint8Array(len);
-  for (let i = 0; i < len; i++) {
-    fg[i] = gray[i] < threshold ? 1 : 0;
-  }
-
-  const boundary = new Uint8Array(len);
-  for (let y = 1; y < height - 1; y++) {
-    const row = y * width;
-    for (let x = 1; x < width - 1; x++) {
-      const idx = row + x;
-      if (fg[idx] === 0) continue;
-      if (
-        fg[idx - 1] === 0 ||
-        fg[idx + 1] === 0 ||
-        fg[idx - width] === 0 ||
-        fg[idx + width] === 0
-      ) {
-        boundary[idx] = 1;
-      }
-    }
-  }
-  return boundary;
 }
 
 const NEIGHBOR_OFFSETS: ReadonlyArray<readonly [number, number]> = [
@@ -353,7 +578,6 @@ export function traceEdgePolylines(
         const nIdx = ny * width + nx;
         if (edgeMap[nIdx] !== 1 || visited[nIdx] === 1) continue;
 
-        // Prefer 4-connected cardinal steps slightly and continuing along previous direction
         const isCardinal = dx === 0 || dy === 0 ? 0.5 : 0;
         const dirAlignment =
           prevDx === 0 && prevDy === 0 ? 0 : dx * prevDx + dy * prevDy;
@@ -384,20 +608,22 @@ export function traceEdgePolylines(
       }
     }
 
-    return { points, closed };
+    return { points, closed, role: "detail" };
   };
 
-  // Pass 1: start from endpoints (degree === 1) for clean open strokes
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const idx = y * width + x;
-      if (edgeMap[idx] === 1 && visited[idx] === 0 && countNeighbors(x, y) === 1) {
+      if (
+        edgeMap[idx] === 1 &&
+        visited[idx] === 0 &&
+        countNeighbors(x, y) === 1
+      ) {
         paths.push(traceFrom(x, y));
       }
     }
   }
 
-  // Pass 2: trace remaining loops & junctions
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const idx = y * width + x;
@@ -410,11 +636,7 @@ export function traceEdgePolylines(
   return paths;
 }
 
-function perpendicularDistance(
-  p: Point2D,
-  a: Point2D,
-  b: Point2D
-): number {
+function perpendicularDistance(p: Point2D, a: Point2D, b: Point2D): number {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const lenSq = dx * dx + dy * dy;
@@ -458,12 +680,11 @@ function simplifyPath(path: PolylinePath, epsilon: number): PolylinePath {
 
   if (!path.closed) {
     return {
+      ...path,
       points: simplifyRDP(path.points, epsilon),
-      closed: false,
     };
   }
 
-  // For closed loops, split at the farthest point from index 0
   const anchor = path.points[0];
   let splitIdx = Math.floor(path.points.length / 2);
   let maxDistSq = -1;
@@ -484,13 +705,13 @@ function simplifyPath(path: PolylinePath, epsilon: number): PolylinePath {
   );
   const merged = [...firstHalf.slice(0, -1), ...secondHalf.slice(0, -1)];
   if (merged.length < 3) {
-    return { points: path.points.slice(0, 3), closed: true };
+    return { ...path, points: path.points.slice(0, 3) };
   }
-  return { points: merged, closed: true };
+  return { ...path, points: merged };
 }
 
 /**
- * Chaikin corner-cutting smoothing for clean vector curves while keeping endpoints anchored.
+ * Chaikin corner-cutting smoothing while keeping open endpoints anchored.
  */
 export function smoothChaikin(
   path: PolylinePath,
@@ -526,7 +747,7 @@ export function smoothChaikin(
     pts = next;
   }
 
-  return { points: pts, closed: path.closed };
+  return { ...path, points: pts };
 }
 
 function pathPixelLength(path: PolylinePath): number {
@@ -546,56 +767,64 @@ function pathPixelLength(path: PolylinePath): number {
 }
 
 /**
- * Full end-to-end polyline extraction from RGBA ImageData into normalized [0..1] PolylineSet.
+ * Full human-aware, adaptive polyline extraction from RGBA ImageData
+ * into normalized [0..1] coordinates.
  */
 export function extractPolylinesFromImage(
   image: ImageBufferInput,
-  settings: OutlineSettings
+  settings: OutlineSettings,
+  humanMask?: HumanMaskData | null
 ): PolylineSet {
   const { width, height, data } = image;
+  const params = resolveExtractionParams(settings);
   const rawGray = rgbaToGrayscale(data, width, height, settings.invert);
-  const blurred = gaussianBlur(rawGray, width, height, settings.blurRadius);
+  const blurred = gaussianBlur(rawGray, width, height, params.blurRadius);
 
-  let edgeMap: Uint8Array;
-  if (settings.mode === "edge") {
-    edgeMap = detectCannyEdges(
-      blurred,
+  const useHumanIsolation =
+    Boolean(settings.focusHumanBody && humanMask && humanMask.personDetected);
+
+  let rawPaths: PolylinePath[] = [];
+
+  if (useHumanIsolation && humanMask) {
+    // 1. Smooth confidence field and trace unbroken human silhouette via Marching Squares
+    const resampled = resampleMask(humanMask, width, height);
+    const smoothedMask = gaussianBlur(resampled, width, height, 1.5);
+    const bodyContours = traceMarchingSquaresContour(
+      smoothedMask,
       width,
       height,
-      settings.lowThreshold,
-      settings.highThreshold
+      0.5
     );
-  } else if (settings.mode === "silhouette") {
-    const threshold = settings.autoThreshold
-      ? computeOtsuThreshold(blurred)
-      : settings.silhouetteThreshold;
-    edgeMap = detectSilhouetteBoundaries(blurred, width, height, threshold);
+
+    // 2. Trace interior features strictly inside the eroded body mask (avoid double-tracing border)
+    const erodedMask = erodeBinaryMask(smoothedMask, width, height, 0.5, 3);
+    const detailEdgeMap =
+      settings.detail > 6
+        ? detectAdaptiveCannyEdges(
+            blurred,
+            width,
+            height,
+            params.highPercentile,
+            params.lowRatio,
+            erodedMask
+          )
+        : new Uint8Array(width * height);
+    const interiorPaths = traceEdgePolylines(detailEdgeMap, width, height);
+
+    rawPaths = [...bodyContours, ...interiorPaths];
   } else {
-    // hybrid: silhouette boundaries + strong internal detail edges
-    const threshold = settings.autoThreshold
-      ? computeOtsuThreshold(blurred)
-      : settings.silhouetteThreshold;
-    const silMap = detectSilhouetteBoundaries(
+    // Auto-fallback for landscapes, logos, objects, or when human isolation is turned off
+    const edgeMap = detectAdaptiveCannyEdges(
       blurred,
       width,
       height,
-      threshold
+      params.highPercentile,
+      params.lowRatio
     );
-    const cannyMap = detectCannyEdges(
-      blurred,
-      width,
-      height,
-      settings.lowThreshold * 1.15,
-      settings.highThreshold * 1.15
-    );
-    edgeMap = new Uint8Array(width * height);
-    for (let i = 0; i < edgeMap.length; i++) {
-      edgeMap[i] = silMap[i] || cannyMap[i] ? 1 : 0;
-    }
+    rawPaths = traceEdgePolylines(edgeMap, width, height);
   }
 
-  const rawPaths = traceEdgePolylines(edgeMap, width, height);
-  const minLen = Math.max(2, settings.minPathLength);
+  const minLen = Math.max(2, params.minPathLength);
   const normW = Math.max(1, width - 1);
   const normH = Math.max(1, height - 1);
 
@@ -604,22 +833,25 @@ export function extractPolylinesFromImage(
 
   for (const rawPath of rawPaths) {
     if (rawPath.points.length < 2) continue;
-    if (pathPixelLength(rawPath) < minLen) continue;
+    // Keep body contours unless tiny speck
+    const minReq = rawPath.role === "body-contour" ? Math.max(8, minLen) : minLen;
+    if (pathPixelLength(rawPath) < minReq) continue;
 
-    let processed = simplifyPath(rawPath, settings.simplification);
-    if (settings.smoothing > 0) {
-      processed = smoothChaikin(processed, settings.smoothing);
+    let processed = simplifyPath(rawPath, params.simplification);
+    if (params.smoothingPasses > 0) {
+      processed = smoothChaikin(processed, params.smoothingPasses);
     }
     if (processed.points.length < 2) continue;
 
     const normPoints = processed.points.map((pt) => ({
-      x: pt.x / normW,
-      y: pt.y / normH,
+      x: Math.max(0, Math.min(1, pt.x / normW)),
+      y: Math.max(0, Math.min(1, pt.y / normH)),
     }));
     totalVertices += normPoints.length;
     normalizedPaths.push({
       points: normPoints,
       closed: processed.closed,
+      role: processed.role ?? "detail",
     });
   }
 
@@ -630,5 +862,8 @@ export function extractPolylinesFromImage(
     aspectRatio: width / Math.max(1, height),
     totalVertices,
     pathCount: normalizedPaths.length,
+    personDetected: Boolean(humanMask?.personDetected),
+    humanCoverage: humanMask?.coverage ?? 0,
+    bridgeCount: 0,
   };
 }

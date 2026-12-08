@@ -17,6 +17,7 @@ import { exportPolylinesToSvg } from "@/lib/export/svgExporter";
 import { exportThreeMf } from "@/lib/export/threeMfExporter";
 import { buildModelParts, type BuiltModel } from "@/lib/geometry/meshBuilder";
 import { computeModelStats } from "@/lib/geometry/modelStats";
+import { segmentHumanBody } from "@/lib/image/humanSegmenter";
 import { PipelineClient } from "@/lib/pipelineClient";
 import { SAMPLE_ARTWORKS, sampleToDataUrl } from "@/lib/samples";
 import {
@@ -27,6 +28,7 @@ import {
   type BaseSettings,
   type ColorSettings,
   type DimensionSettings,
+  type HumanMaskData,
   type ModelStats,
   type OutlineSettings,
   type PolylineSet,
@@ -110,6 +112,9 @@ export function StudioApp() {
     null
   );
   const [sourceBuffer, setSourceBuffer] = useState<SourceBuffer | null>(null);
+  const [humanMask, setHumanMask] = useState<HumanMaskData | null>(null);
+  const [isSegmenting, setIsSegmenting] = useState<boolean>(false);
+
   const [polylineSet, setPolylineSet] = useState<PolylineSet | null>(null);
   const [polygonData, setPolygonData] = useState<{
     artPolygons: MultiPolygon;
@@ -146,6 +151,7 @@ export function StudioApp() {
   }, [builtModel]);
 
   const pipelineRef = useRef<PipelineClient | null>(null);
+  const segSeqRef = useRef(0);
   const extractSeqRef = useRef(0);
   const polySeqRef = useRef(0);
   const headerFileInputRef = useRef<HTMLInputElement>(null);
@@ -179,6 +185,7 @@ export function StudioApp() {
             outline.maxProcessSize
           );
           setLoadError(null);
+          setHumanMask(null);
           setSourceCanvas(canvas);
           setSourceBuffer(buffer);
           setActiveSampleId(sampleId);
@@ -238,7 +245,33 @@ export function StudioApp() {
     [loadFromUrl]
   );
 
-  // Stage 1: Image -> Polylines (Web Worker)
+  // Stage 0: Cached local human body segmentation whenever sourceCanvas changes
+  useEffect(() => {
+    if (!sourceCanvas) return;
+    const seq = ++segSeqRef.current;
+
+    const timer = setTimeout(() => {
+      setIsSegmenting(true);
+      segmentHumanBody(sourceCanvas)
+        .then((mask) => {
+          if (segSeqRef.current !== seq) return;
+          setHumanMask(mask);
+        })
+        .catch(() => {
+          if (segSeqRef.current !== seq) return;
+          setHumanMask(null);
+        })
+        .finally(() => {
+          if (segSeqRef.current === seq) {
+            setIsSegmenting(false);
+          }
+        });
+    }, 10);
+
+    return () => clearTimeout(timer);
+  }, [sourceCanvas]);
+
+  // Stage 1: Image + Human Mask -> Connected Polylines (Web Worker)
   useEffect(() => {
     if (!sourceBuffer) return;
     const seq = ++extractSeqRef.current;
@@ -246,12 +279,16 @@ export function StudioApp() {
     const timer = setTimeout(() => {
       setIsExtracting(true);
       getPipeline()
-        .extractPolylines(
-          sourceBuffer.width,
-          sourceBuffer.height,
-          sourceBuffer.data,
-          outline
-        )
+        .extractPolylines({
+          width: sourceBuffer.width,
+          height: sourceBuffer.height,
+          data: sourceBuffer.data,
+          settings: outline,
+          humanMask,
+          widthMm: dimensions.widthMm,
+          heightMm: dimensions.heightMm,
+          strokeWidthMm: dimensions.strokeWidthMm,
+        })
         .then((result) => {
           if (extractSeqRef.current !== seq) return;
           setPolylineSet(result);
@@ -267,7 +304,15 @@ export function StudioApp() {
     }, 35);
 
     return () => clearTimeout(timer);
-  }, [sourceBuffer, outline, getPipeline]);
+  }, [
+    sourceBuffer,
+    outline,
+    humanMask,
+    dimensions.widthMm,
+    dimensions.heightMm,
+    dimensions.strokeWidthMm,
+    getPipeline,
+  ]);
 
   // Stage 2: Polylines -> Unioned 2D Stroke Polygons (Web Worker)
   const needsContourPlate =
@@ -489,6 +534,8 @@ export function StudioApp() {
                   onSelectSample={handleSelectSample}
                   activeSampleId={activeSampleId}
                   imageName={imageName}
+                  polylineSet={polylineSet}
+                  isSegmenting={isSegmenting}
                 />
               </TabsContent>
 
@@ -533,7 +580,7 @@ export function StudioApp() {
         <main className="relative flex flex-1 flex-col overflow-hidden bg-[#e0e4d5]">
           {polylineSet && polylineSet.pathCount === 0 && !isExtracting && (
             <div className="pointer-events-none absolute top-11 left-1/2 z-20 -translate-x-1/2 border-b border-[#945b17] bg-[#edf1e2]/90 px-3 py-1 text-xs text-[#945b17] backdrop-blur-sm">
-              No polylines detected — lower sensitivity or switch outline mode.
+              No polylines detected — increase Detail or toggle Invert.
             </div>
           )}
 
@@ -548,6 +595,8 @@ export function StudioApp() {
               >
                 <Canvas2DPreview
                   sourceCanvas={sourceCanvas}
+                  humanMask={humanMask}
+                  focusHumanBody={outline.focusHumanBody}
                   polylineSet={polylineSet}
                   dimensions={dimensions}
                   artworkColor={colors.artworkColor}
@@ -593,6 +642,10 @@ export function StudioApp() {
 
             {modelStats && (
               <div className="flex shrink-0 items-center gap-3 font-mono">
+                <span>
+                  {modelStats.islandCount}{" "}
+                  {modelStats.islandCount === 1 ? "piece" : "pieces"}
+                </span>
                 <span>{modelStats.totalTriangles.toLocaleString()} tris</span>
                 <span>~{modelStats.estimatedWeightG.toFixed(1)} g</span>
               </div>

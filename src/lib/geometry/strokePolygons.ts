@@ -31,7 +31,6 @@ export function createCapsulePolygon(
   const ring: Ring = [];
 
   if (len < 1e-4) {
-    // Degenerate zero-length point -> circle
     const steps = capSegments * 2;
     for (let i = 0; i < steps; i++) {
       const ang = (i / steps) * Math.PI * 2;
@@ -42,12 +41,10 @@ export function createCapsulePolygon(
   }
 
   const baseAngle = Math.atan2(dy, dx);
-  // Semicircle around b: from baseAngle - PI/2 to baseAngle + PI/2
   for (let i = 0; i <= capSegments; i++) {
     const ang = baseAngle - Math.PI / 2 + (i / capSegments) * Math.PI;
     ring.push(pair(b.x + Math.cos(ang) * radius, b.y + Math.sin(ang) * radius));
   }
-  // Semicircle around a: from baseAngle + PI/2 to baseAngle + 3*PI/2
   for (let i = 0; i <= capSegments; i++) {
     const ang = baseAngle + Math.PI / 2 + (i / capSegments) * Math.PI;
     ring.push(pair(a.x + Math.cos(ang) * radius, a.y + Math.sin(ang) * radius));
@@ -78,7 +75,7 @@ export function polylinesToMillimeters(
         pts.push(mmPt);
       }
     }
-    return { points: pts, closed: path.closed };
+    return { points: pts, closed: path.closed, role: path.role };
   });
 }
 
@@ -100,7 +97,6 @@ function unionChunked(polygons: Polygon[]): MultiPolygon {
           const merged = polygonClipping.union(slice[0], ...slice.slice(1));
           if (merged.length > 0) next.push(merged);
         } catch {
-          // Fallback: union pairwise to isolate any numeric edge case
           let acc = slice[0];
           for (let j = 1; j < slice.length; j++) {
             try {
@@ -121,6 +117,7 @@ function unionChunked(polygons: Polygon[]): MultiPolygon {
 
 /**
  * Expand normalized polylines into unioned millimeter 2D MultiPolygon (outer rings + holes).
+ * Emphasizes detected human body contours slightly and keeps bridges printable.
  */
 export function buildUnionedStrokePolygons(
   polylineSet: PolylineSet,
@@ -129,12 +126,19 @@ export function buildUnionedStrokePolygons(
   strokeWidthMm: number,
   capSegments = 5
 ): MultiPolygon {
-  const radius = Math.max(0.15, strokeWidthMm / 2);
+  const baseRadius = Math.max(0.15, strokeWidthMm / 2);
   const mmPaths = polylinesToMillimeters(polylineSet, widthMm, heightMm);
   const capsules: Polygon[] = [];
 
   for (const path of mmPaths) {
     if (path.points.length < 2) continue;
+    const radius =
+      path.role === "body-contour"
+        ? baseRadius * 1.15
+        : path.role === "bridge"
+          ? Math.max(0.35, baseRadius * 0.92)
+          : baseRadius;
+
     for (let i = 1; i < path.points.length; i++) {
       capsules.push(
         createCapsulePolygon(path.points[i - 1], path.points[i], radius, capSegments)
@@ -173,7 +177,6 @@ export function buildContourPlatePolygons(
     strokeWidthMm + marginMm * 2,
     6
   );
-  // Keep only outer rings for a solid contour-fitted backing plate (fill small interior gaps)
   return expanded.map((poly) => [poly[0]]);
 }
 

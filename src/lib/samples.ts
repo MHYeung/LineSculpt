@@ -54,16 +54,25 @@ export const SAMPLE_ARTWORKS: SampleArtwork[] = [
     </svg>`,
   },
   {
-    id: "compass-rose",
-    name: "Compass Emblem",
-    subtitle: "Symmetrical medallion art",
+    id: "human-portrait",
+    name: "Portrait Figure",
+    subtitle: "Human silhouette & portrait lines",
     svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
-      <rect width="400" height="400" fill="#ffffff"/>
-      <circle cx="200" cy="200" r="148" fill="none" stroke="#111111" stroke-width="10"/>
-      <circle cx="200" cy="200" r="116" fill="none" stroke="#111111" stroke-width="7"/>
-      <polygon points="200,45 228,172 355,200 228,228 200,355 172,228 45,200 172,172" fill="none" stroke="#111111" stroke-width="9" stroke-linejoin="round"/>
-      <polygon points="200,110 218,182 290,200 218,218 200,290 182,218 110,200 182,182" fill="none" stroke="#111111" stroke-width="6" stroke-linejoin="round"/>
-      <circle cx="200" cy="200" r="18" fill="#111111"/>
+      <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#e9ece4"/>
+          <stop offset="100%" stop-color="#dfe4d7"/>
+        </linearGradient>
+      </defs>
+      <rect width="400" height="400" fill="url(#bg)"/>
+      <path d="M 65 390 C 68 308 112 276 160 264 L 160 232 C 138 214 128 182 128 148 C 128 96 158 62 200 62 C 242 62 272 96 272 148 C 272 182 262 214 240 232 L 240 264 C 288 276 332 308 335 390 Z" fill="#2b2229"/>
+      <ellipse cx="200" cy="148" rx="46" ry="58" fill="#ebd7c5"/>
+      <path d="M 152 138 C 152 92 178 72 204 72 C 234 72 252 95 250 132 C 232 108 188 104 152 138 Z" fill="#2b2229"/>
+      <path d="M 176 146 Q 184 140 192 146" fill="none" stroke="#2b2229" stroke-width="4" stroke-linecap="round"/>
+      <path d="M 208 146 Q 216 140 224 146" fill="none" stroke="#2b2229" stroke-width="4" stroke-linecap="round"/>
+      <path d="M 200 148 L 198 168 L 205 170" fill="none" stroke="#7d5c4f" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M 186 186 Q 200 194 214 186" fill="none" stroke="#6f4343" stroke-width="4" stroke-linecap="round"/>
+      <path d="M 156 266 L 200 318 L 244 266" fill="none" stroke="#edf1e2" stroke-width="6" stroke-linejoin="round"/>
     </svg>`,
   },
 ];

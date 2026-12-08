@@ -67,7 +67,7 @@ export function Viewport3D({
     const aspect = Math.max(0.45, ctx.camera.aspect || 1);
     const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
     const limitingFov = Math.min(vFov, hFov);
-    const dist = (radius / Math.sin(limitingFov / 2)) * 1.28;
+    const dist = (radius / Math.sin(limitingFov / 2)) * 1.12;
 
     ctx.controls.target.copy(center);
     switch (preset) {

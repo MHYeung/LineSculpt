@@ -1,13 +1,19 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
-import type { DimensionSettings, PolylineSet } from "@/types/studio";
+import type {
+  DimensionSettings,
+  HumanMaskData,
+  PolylineSet,
+} from "@/types/studio";
 
 interface Canvas2DPreviewProps {
   sourceCanvas: HTMLCanvasElement | null;
+  humanMask: HumanMaskData | null;
+  focusHumanBody: boolean;
   polylineSet: PolylineSet | null;
   dimensions: DimensionSettings;
   artworkColor: string;
@@ -16,6 +22,8 @@ interface Canvas2DPreviewProps {
 
 export function Canvas2DPreview({
   sourceCanvas,
+  humanMask,
+  focusHumanBody,
   polylineSet,
   dimensions,
   artworkColor,
@@ -33,6 +41,39 @@ export function Canvas2DPreview({
     origX: number;
     origY: number;
   }>({ active: false, startX: 0, startY: 0, origX: 0, origY: 0 });
+
+  // Build tinted overlay canvas for detected human body silhouette
+  const maskOverlayCanvas = useMemo(() => {
+    if (
+      typeof document === "undefined" ||
+      !humanMask ||
+      !humanMask.personDetected ||
+      !focusHumanBody
+    ) {
+      return null;
+    }
+    const c = document.createElement("canvas");
+    c.width = humanMask.width;
+    c.height = humanMask.height;
+    const ctx = c.getContext("2d");
+    if (!ctx) return null;
+
+    const img = ctx.createImageData(humanMask.width, humanMask.height);
+    const len = humanMask.width * humanMask.height;
+    for (let i = 0; i < len; i++) {
+      const conf = humanMask.mask[i];
+      if (conf >= 0.55) {
+        const idx = i * 4;
+        // OVERTEC plum-charcoal tint (#392d37)
+        img.data[idx] = 57;
+        img.data[idx + 1] = 45;
+        img.data[idx + 2] = 55;
+        img.data[idx + 3] = Math.round(Math.min(1, conf) * 28);
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    return c;
+  }, [humanMask, focusHumanBody]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -56,7 +97,7 @@ export function Canvas2DPreview({
       ctx.save();
       ctx.scale(dpr, dpr);
 
-      // OVERTEC sage-stone canvas backdrop
+      // OVERTEC sage-stone backdrop
       ctx.fillStyle = "#e0e4d5";
       ctx.fillRect(0, 0, w, h);
 
@@ -105,6 +146,13 @@ export function Canvas2DPreview({
         ctx.restore();
       }
 
+      // Soft highlight over detected human body
+      if (maskOverlayCanvas) {
+        ctx.save();
+        ctx.drawImage(maskOverlayCanvas, left, top, drawW, drawH);
+        ctx.restore();
+      }
+
       // Optional frame guide
       if (dimensions.includeFrame) {
         const fw = dimensions.frameWidthMm * pxPerMm;
@@ -115,21 +163,32 @@ export function Canvas2DPreview({
         ctx.restore();
       }
 
-      // Polyline overlay — if artworkColor is very light, ensure crisp contrast on paper
+      // Polyline overlay
       if (polylineSet && polylineSet.paths.length > 0) {
-        ctx.save();
-        const strokeHex =
+        const baseStrokeHex =
           artworkColor.toLowerCase() === "#edf1e2" ||
           artworkColor.toLowerCase() === "#f7f7f2"
             ? "#392d37"
             : artworkColor;
-        ctx.strokeStyle = strokeHex;
-        ctx.lineWidth = Math.max(1, dimensions.strokeWidthMm * pxPerMm);
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
+
+        const basePx = Math.max(1, dimensions.strokeWidthMm * pxPerMm);
 
         for (const path of polylineSet.paths) {
           if (path.points.length < 2) continue;
+          ctx.save();
+          ctx.strokeStyle = baseStrokeHex;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+
+          if (path.role === "body-contour") {
+            ctx.lineWidth = basePx * 1.15;
+          } else if (path.role === "bridge") {
+            ctx.lineWidth = Math.max(0.8, basePx * 0.92);
+            ctx.globalAlpha = 0.88;
+          } else {
+            ctx.lineWidth = basePx;
+          }
+
           ctx.beginPath();
           ctx.moveTo(
             left + path.points[0].x * drawW,
@@ -143,8 +202,8 @@ export function Canvas2DPreview({
           }
           if (path.closed) ctx.closePath();
           ctx.stroke();
+          ctx.restore();
         }
-        ctx.restore();
       }
 
       // Millimeter dimension callouts
@@ -166,7 +225,16 @@ export function Canvas2DPreview({
     const observer = new ResizeObserver(render);
     observer.observe(container);
     return () => observer.disconnect();
-  }, [sourceCanvas, polylineSet, dimensions, artworkColor, zoom, pan, imageOpacity]);
+  }, [
+    sourceCanvas,
+    maskOverlayCanvas,
+    polylineSet,
+    dimensions,
+    artworkColor,
+    zoom,
+    pan,
+    imageOpacity,
+  ]);
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -209,18 +277,24 @@ export function Canvas2DPreview({
       <canvas ref={canvasRef} className="block h-full w-full" />
 
       {/* Minimal borderless top-left metadata */}
-      <div className="pointer-events-none absolute top-3 left-4 flex items-center gap-2.5 text-[11px] text-[#6f6870]">
+      <div className="pointer-events-none absolute top-3 left-4 flex flex-wrap items-center gap-2 text-[11px] text-[#6f6870]">
         <span className="font-medium tracking-tight text-[#392d37]">
           2D Vector
         </span>
         {polylineSet && (
           <span className="font-mono">
             {polylineSet.pathCount} paths · {polylineSet.totalVertices} pts
+            {polylineSet.bridgeCount > 0
+              ? ` · ${polylineSet.bridgeCount} ${
+                  polylineSet.bridgeCount === 1 ? "bridge" : "bridges"
+                }`
+              : ""}
           </span>
         )}
-        {isProcessing && (
-          <span className="text-[#392d37]">· Tracing</span>
+        {polylineSet?.personDetected && focusHumanBody && (
+          <span className="text-[#392d37]">· Person outlined</span>
         )}
+        {isProcessing && <span className="text-[#392d37]">· Tracing</span>}
       </div>
 
       {/* Minimal bottom controls */}

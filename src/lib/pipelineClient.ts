@@ -1,11 +1,16 @@
 import { extractPolylinesFromImage } from "@/lib/image/polylineExtractor";
+import { connectPolylines } from "@/lib/geometry/connectPolylines";
 import {
   buildContourPlatePolygons,
   buildUnionedStrokePolygons,
 } from "@/lib/geometry/strokePolygons";
 import type { WorkerRequest, WorkerResponse } from "@/workers/pipeline.worker";
 import type { MultiPolygon } from "polygon-clipping";
-import type { OutlineSettings, PolylineSet } from "@/types/studio";
+import type {
+  HumanMaskData,
+  OutlineSettings,
+  PolylineSet,
+} from "@/types/studio";
 
 export class PipelineClient {
   private worker: Worker | null = null;
@@ -50,29 +55,49 @@ export class PipelineClient {
     return this.worker;
   }
 
-  async extractPolylines(
-    width: number,
-    height: number,
-    data: Uint8ClampedArray,
-    settings: OutlineSettings
-  ): Promise<PolylineSet> {
+  async extractPolylines(params: {
+    width: number;
+    height: number;
+    data: Uint8ClampedArray;
+    settings: OutlineSettings;
+    humanMask: HumanMaskData | null;
+    widthMm: number;
+    heightMm: number;
+    strokeWidthMm: number;
+  }): Promise<PolylineSet> {
     const worker = this.ensureWorker();
     if (!worker) {
-      return extractPolylinesFromImage({ width, height, data }, settings);
+      const extracted = extractPolylinesFromImage(
+        { width: params.width, height: params.height, data: params.data },
+        params.settings,
+        params.humanMask
+      );
+      return params.settings.connectIslands
+        ? connectPolylines(
+            extracted,
+            params.widthMm,
+            params.heightMm,
+            params.strokeWidthMm
+          )
+        : extracted;
     }
 
     const requestId = this.nextId++;
-    const copy = new Uint8ClampedArray(data);
+    const copy = new Uint8ClampedArray(params.data);
 
     const res = await new Promise<WorkerResponse>((resolve, reject) => {
       this.pending.set(requestId, { resolve, reject });
       const req: WorkerRequest = {
         type: "extract-polylines",
         requestId,
-        width,
-        height,
+        width: params.width,
+        height: params.height,
         data: copy,
-        settings,
+        settings: params.settings,
+        humanMask: params.humanMask,
+        widthMm: params.widthMm,
+        heightMm: params.heightMm,
+        strokeWidthMm: params.strokeWidthMm,
       };
       worker.postMessage(req, [copy.buffer]);
     });

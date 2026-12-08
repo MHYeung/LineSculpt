@@ -7,7 +7,12 @@ import { Separator } from "@/components/ui/separator";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { SAMPLE_ARTWORKS } from "@/lib/samples";
-import type { OutlineMode, OutlineSettings } from "@/types/studio";
+import {
+  OUTLINE_PRESETS,
+  type OutlinePreset,
+  type OutlineSettings,
+  type PolylineSet,
+} from "@/types/studio";
 
 interface OutlinePanelProps {
   settings: OutlineSettings;
@@ -16,6 +21,8 @@ interface OutlinePanelProps {
   onSelectSample: (sampleId: string) => void;
   activeSampleId: string | null;
   imageName: string;
+  polylineSet: PolylineSet | null;
+  isSegmenting: boolean;
 }
 
 function ControlSlider({
@@ -24,7 +31,6 @@ function ControlSlider({
   min,
   max,
   step,
-  suffix = "",
   onValue,
 }: {
   label: string;
@@ -32,7 +38,6 @@ function ControlSlider({
   min: number;
   max: number;
   step: number;
-  suffix?: string;
   onValue: (n: number) => void;
 }) {
   return (
@@ -40,8 +45,7 @@ function ControlSlider({
       <div className="flex items-center justify-between text-xs">
         <Label className="font-normal text-[#392d37]">{label}</Label>
         <span className="font-mono text-[11px] text-[#6f6870]">
-          {Number.isInteger(step) ? value.toFixed(0) : value.toFixed(1)}
-          {suffix}
+          {value.toFixed(0)}%
         </span>
       </div>
       <Slider
@@ -65,6 +69,8 @@ export function OutlinePanel({
   onSelectSample,
   activeSampleId,
   imageName,
+  polylineSet,
+  isSegmenting,
 }: OutlinePanelProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -72,6 +78,16 @@ export function OutlinePanel({
     e.preventDefault();
     const file = e.dataTransfer.files?.[0];
     if (file) onUploadFile(file);
+  };
+
+  const applyPreset = (preset: OutlinePreset) => {
+    const p = OUTLINE_PRESETS[preset];
+    onChange({
+      ...settings,
+      preset,
+      detail: p.detail,
+      smoothness: p.smoothness,
+    });
   };
 
   return (
@@ -115,7 +131,7 @@ export function OutlinePanel({
           />
         </div>
 
-        {/* Sample Gallery — minimal inline list */}
+        {/* Sample Gallery */}
         <div className="space-y-1.5">
           <span className="block text-[11px] text-[#6f6870]">Samples</span>
           <div className="grid grid-cols-2 gap-x-3 gap-y-1">
@@ -142,154 +158,128 @@ export function OutlinePanel({
 
       <Separator className="bg-[#c5cabb]/75" />
 
-      {/* Extraction Mode */}
-      <div className="space-y-3">
+      {/* Simplified Preset + 2 Sliders */}
+      <div className="space-y-4">
         <span className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#6f6870]">
-          Outline Mode
+          Polyline Style
         </span>
+
         <div className="grid grid-cols-3 border-b border-[#c5cabb]">
-          {(
-            [
-              ["edge", "Edge"],
-              ["silhouette", "Silhouette"],
-              ["hybrid", "Hybrid"],
-            ] as Array<[OutlineMode, string]>
-          ).map(([mode, label]) => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => onChange({ ...settings, mode })}
-              className={`-mb-px cursor-pointer border-b-2 px-2 py-1.5 text-xs transition-colors ${
-                settings.mode === mode
-                  ? "border-[#392d37] font-medium text-[#392d37]"
-                  : "border-transparent text-[#6f6870] hover:text-[#392d37]"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+          {(Object.keys(OUTLINE_PRESETS) as OutlinePreset[]).map((key) => {
+            const p = OUTLINE_PRESETS[key];
+            const active =
+              settings.preset === key &&
+              settings.detail === p.detail &&
+              settings.smoothness === p.smoothness;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => applyPreset(key)}
+                className={`-mb-px cursor-pointer border-b-2 px-2 py-1.5 text-xs transition-colors ${
+                  active
+                    ? "border-[#392d37] font-medium text-[#392d37]"
+                    : "border-transparent text-[#6f6870] hover:text-[#392d37]"
+                }`}
+              >
+                {p.label}
+              </button>
+            );
+          })}
         </div>
 
-        <div className="flex items-center justify-between pt-1">
-          <Label className="text-xs font-normal text-[#392d37]">
+        <ControlSlider
+          label="Detail"
+          value={settings.detail}
+          min={0}
+          max={100}
+          step={2}
+          onValue={(detail) => onChange({ ...settings, detail })}
+        />
+
+        <ControlSlider
+          label="Smoothness"
+          value={settings.smoothness}
+          min={0}
+          max={100}
+          step={2}
+          onValue={(smoothness) => onChange({ ...settings, smoothness })}
+        />
+      </div>
+
+      <Separator className="bg-[#c5cabb]/75" />
+
+      {/* Smart Automation Switches */}
+      <div className="space-y-3.5">
+        <span className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#6f6870]">
+          Smart Outlining
+        </span>
+
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <Label
+              htmlFor="switch-outline-human"
+              className="cursor-pointer text-xs font-normal text-[#392d37]"
+            >
+              Outline human body
+            </Label>
+            <p className="text-[11px] text-[#6f6870]">
+              {isSegmenting
+                ? "Detecting person..."
+                : polylineSet?.personDetected
+                  ? `Person detected (${Math.round(polylineSet.humanCoverage * 100)}%) · isolating body`
+                  : "Highlights people & isolates from background"}
+            </p>
+          </div>
+          <Switch
+            id="switch-outline-human"
+            checked={settings.focusHumanBody}
+            onCheckedChange={(checked) =>
+              onChange({ ...settings, focusHumanBody: checked })
+            }
+          />
+        </div>
+
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <Label
+              htmlFor="switch-connect-islands"
+              className="cursor-pointer text-xs font-normal text-[#392d37]"
+            >
+              Connect islands
+            </Label>
+            <p className="text-[11px] text-[#6f6870]">
+              {settings.connectIslands
+                ? polylineSet && polylineSet.bridgeCount > 0
+                  ? `Bridged ${polylineSet.bridgeCount} floating part${polylineSet.bridgeCount === 1 ? "" : "s"} into 1 mesh`
+                  : "Single continuous printable polyline"
+                : "Allow disconnected floating islands"}
+            </p>
+          </div>
+          <Switch
+            id="switch-connect-islands"
+            checked={settings.connectIslands}
+            onCheckedChange={(checked) =>
+              onChange({ ...settings, connectIslands: checked })
+            }
+          />
+        </div>
+
+        <div className="flex items-center justify-between">
+          <Label
+            htmlFor="switch-invert"
+            className="cursor-pointer text-xs font-normal text-[#392d37]"
+          >
             Invert light / dark
           </Label>
           <Switch
+            id="switch-invert"
             checked={settings.invert}
             onCheckedChange={(checked) =>
               onChange({ ...settings, invert: checked })
             }
           />
         </div>
-      </div>
-
-      <Separator className="bg-[#c5cabb]/75" />
-
-      {/* Tracing & Simplification */}
-      <div className="space-y-4">
-        <span className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#6f6870]">
-          Tracing &amp; Simplification
-        </span>
-
-        <ControlSlider
-          label="Noise blur"
-          value={settings.blurRadius}
-          min={0}
-          max={4}
-          step={0.2}
-          suffix=" px"
-          onValue={(blurRadius) => onChange({ ...settings, blurRadius })}
-        />
-
-        {(settings.mode === "edge" || settings.mode === "hybrid") && (
-          <>
-            <ControlSlider
-              label="Edge sensitivity (low)"
-              value={settings.lowThreshold}
-              min={8}
-              max={120}
-              step={2}
-              onValue={(lowThreshold) =>
-                onChange({
-                  ...settings,
-                  lowThreshold: Math.min(lowThreshold, settings.highThreshold - 4),
-                })
-              }
-            />
-            <ControlSlider
-              label="Edge strength (high)"
-              value={settings.highThreshold}
-              min={20}
-              max={200}
-              step={2}
-              onValue={(highThreshold) =>
-                onChange({
-                  ...settings,
-                  highThreshold: Math.max(highThreshold, settings.lowThreshold + 4),
-                })
-              }
-            />
-          </>
-        )}
-
-        {(settings.mode === "silhouette" || settings.mode === "hybrid") && (
-          <>
-            <div className="flex items-center justify-between">
-              <Label className="text-xs font-normal text-[#392d37]">
-                Auto threshold (Otsu)
-              </Label>
-              <Switch
-                checked={settings.autoThreshold}
-                onCheckedChange={(checked) =>
-                  onChange({ ...settings, autoThreshold: checked })
-                }
-              />
-            </div>
-            {!settings.autoThreshold && (
-              <ControlSlider
-                label="Silhouette threshold"
-                value={settings.silhouetteThreshold}
-                min={20}
-                max={235}
-                step={2}
-                onValue={(silhouetteThreshold) =>
-                  onChange({ ...settings, silhouetteThreshold })
-                }
-              />
-            )}
-          </>
-        )}
-
-        <ControlSlider
-          label="Polyline simplification"
-          value={settings.simplification}
-          min={0.4}
-          max={8}
-          step={0.2}
-          onValue={(simplification) =>
-            onChange({ ...settings, simplification })
-          }
-        />
-
-        <ControlSlider
-          label="Minimum path length"
-          value={settings.minPathLength}
-          min={3}
-          max={40}
-          step={1}
-          suffix=" px"
-          onValue={(minPathLength) => onChange({ ...settings, minPathLength })}
-        />
-
-        <ControlSlider
-          label="Curve smoothing"
-          value={settings.smoothing}
-          min={0}
-          max={2}
-          step={1}
-          suffix="x"
-          onValue={(smoothing) => onChange({ ...settings, smoothing })}
-        />
       </div>
     </div>
   );
