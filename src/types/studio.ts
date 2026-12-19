@@ -294,7 +294,7 @@ export const DEFAULT_DIMENSION_SETTINGS: DimensionSettings = {
 };
 
 export const DEFAULT_BASE_SETTINGS: BaseSettings = {
-  baseType: "flat-plate",
+  baseType: "standing-base",
   plateShape: "rounded-rect",
   plateThicknessMm: 3.0,
   plateMarginMm: 8,

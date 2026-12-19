@@ -549,6 +549,7 @@ describe("MST Island Bridging & Geometry Builder", () => {
 
   it("carves 4 EVA pad pockets, rounds/chamfers corners, and embeds raised 3D name tag with snap-fit", () => {
     expect(DEFAULT_DIMENSION_SETTINGS.extrusionDepthMm).toBe(5.0);
+    expect(DEFAULT_BASE_SETTINGS.baseType).toBe("standing-base");
     expect(DEFAULT_BASE_SETTINGS.plateThicknessMm).toBe(3.0);
     expect(DEFAULT_BASE_SETTINGS.standHeightMm).toBe(16);
     expect(DEFAULT_BASE_SETTINGS.slotDepthMm).toBe(9);
