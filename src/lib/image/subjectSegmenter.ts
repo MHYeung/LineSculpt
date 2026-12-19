@@ -1,5 +1,6 @@
 import type { FaceFeatureRegion, SubjectMaskData } from "@/types/studio";
 import { buildFaceFeatureRegion } from "@/lib/image/faceLandmarks";
+import { publicAsset } from "@/lib/publicAsset";
 import {
   mergeSubjectMasks,
   type SubjectSegmentationBundle,
@@ -54,10 +55,10 @@ async function getSelfieSegmenter() {
       const { FilesetResolver, ImageSegmenter } = await import(
         "@mediapipe/tasks-vision"
       );
-      const vision = await FilesetResolver.forVisionTasks("/mediapipe/wasm");
+      const vision = await FilesetResolver.forVisionTasks(publicAsset("/mediapipe/wasm"));
       return ImageSegmenter.createFromOptions(vision, {
         baseOptions: {
-          modelAssetPath: "/mediapipe/selfie_segmenter.tflite",
+          modelAssetPath: publicAsset("/mediapipe/selfie_segmenter.tflite"),
           delegate: "CPU",
         },
         runningMode: "IMAGE",
@@ -78,10 +79,10 @@ async function getDeeplabSegmenter() {
       const { FilesetResolver, ImageSegmenter } = await import(
         "@mediapipe/tasks-vision"
       );
-      const vision = await FilesetResolver.forVisionTasks("/mediapipe/wasm");
+      const vision = await FilesetResolver.forVisionTasks(publicAsset("/mediapipe/wasm"));
       return ImageSegmenter.createFromOptions(vision, {
         baseOptions: {
-          modelAssetPath: "/mediapipe/deeplab_v3.tflite",
+          modelAssetPath: publicAsset("/mediapipe/deeplab_v3.tflite"),
           delegate: "CPU",
         },
         runningMode: "IMAGE",
@@ -102,10 +103,10 @@ async function getInteractiveSegmenter() {
       const { FilesetResolver, InteractiveSegmenterLegacy } = await import(
         "@mediapipe/tasks-vision"
       );
-      const vision = await FilesetResolver.forVisionTasks("/mediapipe/wasm");
+      const vision = await FilesetResolver.forVisionTasks(publicAsset("/mediapipe/wasm"));
       return InteractiveSegmenterLegacy.createFromOptions(vision, {
         baseOptions: {
-          modelAssetPath: "/mediapipe/magic_touch.tflite",
+          modelAssetPath: publicAsset("/mediapipe/magic_touch.tflite"),
           delegate: "CPU",
         },
         outputConfidenceMasks: true,
@@ -125,10 +126,10 @@ async function getFaceLandmarker() {
       const { FilesetResolver, FaceLandmarker } = await import(
         "@mediapipe/tasks-vision"
       );
-      const vision = await FilesetResolver.forVisionTasks("/mediapipe/wasm");
+      const vision = await FilesetResolver.forVisionTasks(publicAsset("/mediapipe/wasm"));
       return FaceLandmarker.createFromOptions(vision, {
         baseOptions: {
-          modelAssetPath: "/mediapipe/face_landmarker.task",
+          modelAssetPath: publicAsset("/mediapipe/face_landmarker.task"),
           delegate: "CPU",
         },
         runningMode: "IMAGE",

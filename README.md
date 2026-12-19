@@ -24,10 +24,25 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000) in your browser.
 
+`npm run build` writes a static site to `out/`. That folder is what GitHub Pages publishes. Preview it locally with `npx serve out`.
+
+### GitHub Pages
+
+The studio runs entirely in the browser, so GitHub Pages can host it.
+
+1. Push `main` to the GitHub repository.
+2. In the repository, open **Settings → Pages**.
+3. Under **Build and deployment**, set **Source** to **GitHub Actions**.
+4. The **Deploy GitHub Pages** workflow builds the static export and publishes it on every push to `main`.
+
+A project site is served from `https://<user>.github.io/<repo>/`. The workflow sets that subpath automatically from the repository name, including the MediaPipe models and the name-tag font. A repository named `<user>.github.io` is served from the domain root.
+
+GitHub Pages for a private repository needs a paid GitHub plan. The published page itself is public.
+
 ### Scripts
 
 - `npm run dev` — Start the Next.js development server
-- `npm run build` — Build for production
+- `npm run build` — Write the static site to `out/`
 - `npm run typecheck` — Run TypeScript type checking
 - `npm run lint` — Run ESLint
 - `npm test` — Run Vitest unit tests

@@ -9,6 +9,7 @@ import polygonClipping, {
   type Pair,
   type Ring,
 } from "polygon-clipping";
+import { publicAsset } from "@/lib/publicAsset";
 
 let fontPromise: Promise<OpenTypeFont | null> | null = null;
 
@@ -22,7 +23,7 @@ export function parseNameTagFontBuffer(buffer: ArrayBuffer): OpenTypeFont {
 export async function loadNameTagFont(): Promise<OpenTypeFont | null> {
   if (typeof window === "undefined") return null;
   if (!fontPromise) {
-    fontPromise = fetch("/fonts/Inter-Bold.ttf")
+    fontPromise = fetch(publicAsset("/fonts/Inter-Bold.ttf"))
       .then((res) => {
         if (!res.ok) throw new Error("Failed to load font");
         return res.arrayBuffer();

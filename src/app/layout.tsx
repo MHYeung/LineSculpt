@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { publicAsset } from "@/lib/publicAsset";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -18,7 +19,7 @@ export const metadata: Metadata = {
   description:
     "Convert images into simplified polyline art, extrude into 3D-printable geometry with flat or upright bases, preview filament colors, and export STL & 3MF.",
   icons: {
-    icon: "/overtec-mark.svg",
+    icon: publicAsset("/overtec-mark.svg"),
   },
 };
 
