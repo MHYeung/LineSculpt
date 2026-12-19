@@ -317,10 +317,10 @@ export const DEFAULT_BASE_SETTINGS: BaseSettings = {
 };
 
 export const DEFAULT_COLOR_SETTINGS: ColorSettings = {
-  artworkColor: "#392d37",
-  frameColor: "#51414d",
-  baseColor: "#edf1e2",
-  nametagColor: "#392d37",
+  artworkColor: "#111111",
+  frameColor: "#2c2c2c",
+  baseColor: "#efece2",
+  nametagColor: "#f7b987",
   finish: "matte-pla",
   backdrop: "overtec-paper",
   showBuildPlate: true,

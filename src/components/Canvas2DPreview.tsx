@@ -98,10 +98,10 @@ export function Canvas2DPreview({
       const conf = subjectMask.mask[i];
       if (conf >= 0.55) {
         const idx = i * 4;
-        // OVERTEC plum-charcoal tint (#392d37)
-        img.data[idx] = 57;
-        img.data[idx + 1] = 45;
-        img.data[idx + 2] = 55;
+        // OVERTEC obsidian tint (#111111)
+        img.data[idx] = 17;
+        img.data[idx + 1] = 17;
+        img.data[idx + 2] = 17;
         img.data[idx + 3] = Math.round(Math.min(1, conf) * 28);
       }
     }
@@ -131,12 +131,12 @@ export function Canvas2DPreview({
       ctx.save();
       ctx.scale(dpr, dpr);
 
-      // OVERTEC sage-stone backdrop
-      ctx.fillStyle = "#e0e4d5";
+      // OVERTEC sand backdrop
+      ctx.fillStyle = "#e4e0d4";
       ctx.fillRect(0, 0, w, h);
 
       // Hairline drafting grid
-      ctx.strokeStyle = "rgba(57, 45, 55, 0.055)";
+      ctx.strokeStyle = "rgba(17, 17, 17, 0.055)";
       ctx.lineWidth = 1;
       const gridStep = 28;
       for (let gx = (w / 2 + pan.x) % gridStep; gx < w; gx += gridStep) {
@@ -167,9 +167,9 @@ export function Canvas2DPreview({
 
       sheetBoxRef.current = { left, top, drawW, drawH };
 
-      // OVERTEC paper drafting sheet
-      ctx.fillStyle = "#edf1e2";
-      ctx.strokeStyle = "#c5cabb";
+      // OVERTEC alabaster drafting sheet
+      ctx.fillStyle = "#efece2";
+      ctx.strokeStyle = "#d4cfc3";
       ctx.lineWidth = 1;
       ctx.fillRect(left, top, drawW, drawH);
       ctx.strokeRect(left, top, drawW, drawH);
@@ -193,7 +193,7 @@ export function Canvas2DPreview({
       if (dimensions.includeFrame) {
         const fw = dimensions.frameWidthMm * pxPerMm;
         ctx.save();
-        ctx.strokeStyle = "rgba(81, 65, 77, 0.55)";
+        ctx.strokeStyle = "rgba(44, 44, 44, 0.55)";
         ctx.lineWidth = fw;
         ctx.strokeRect(left - fw / 2, top - fw / 2, drawW + fw, drawH + fw);
         ctx.restore();
@@ -202,9 +202,9 @@ export function Canvas2DPreview({
       // Polyline overlay
       if (polylineSet && polylineSet.paths.length > 0) {
         const baseStrokeHex =
-          artworkColor.toLowerCase() === "#edf1e2" ||
+          artworkColor.toLowerCase() === "#efece2" ||
           artworkColor.toLowerCase() === "#f7f7f2"
-            ? "#392d37"
+            ? "#111111"
             : artworkColor;
 
         const basePx = Math.max(1, dimensions.strokeWidthMm * pxPerMm);
@@ -249,14 +249,14 @@ export function Canvas2DPreview({
         const px = left + pt.x * drawW;
         const py = top + pt.y * drawH;
         ctx.save();
-        ctx.fillStyle = "#edf1e2";
-        ctx.strokeStyle = "#392d37";
+        ctx.fillStyle = "#efece2";
+        ctx.strokeStyle = "#111111";
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.arc(px, py, 4.5, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = "#392d37";
+        ctx.fillStyle = "#111111";
         ctx.beginPath();
         ctx.arc(px, py, 1.8, 0, Math.PI * 2);
         ctx.fill();
@@ -264,7 +264,7 @@ export function Canvas2DPreview({
       }
 
       // Millimeter dimension callouts
-      ctx.fillStyle = "#6f6870";
+      ctx.fillStyle = "#6e6a62";
       ctx.font = "11px monospace";
       ctx.textAlign = "center";
       ctx.fillText(`${artW.toFixed(1)} mm`, left + drawW / 2, top - 12);
@@ -393,8 +393,8 @@ export function Canvas2DPreview({
       <canvas ref={canvasRef} className="block h-full w-full" />
 
       {/* Minimal borderless top-left metadata */}
-      <div className="pointer-events-none absolute top-3 left-4 flex flex-wrap items-center gap-2 text-[11px] text-[#6f6870]">
-        <span className="font-medium tracking-tight text-[#392d37]">
+      <div className="pointer-events-none absolute top-3 left-4 flex flex-wrap items-center gap-2 text-[11px] text-[#6e6a62]">
+        <span className="font-medium tracking-tight text-[#111111]">
           2D Vector
         </span>
         {polylineSet && (
@@ -408,12 +408,12 @@ export function Canvas2DPreview({
           </span>
         )}
         {subjectSummary && (
-          <span className="text-[#392d37]">· {subjectSummary} outlined</span>
+          <span className="text-[#111111]">· {subjectSummary} outlined</span>
         )}
         {isPickingSubject && (
-          <span className="text-[#392d37]">· Adding subject</span>
+          <span className="text-[#111111]">· Adding subject</span>
         )}
-        {isProcessing && <span className="text-[#392d37]">· Tracing</span>}
+        {isProcessing && <span className="text-[#111111]">· Tracing</span>}
       </div>
 
       {/* Pick history and pick-mode toggle at top-right */}
@@ -429,8 +429,8 @@ export function Canvas2DPreview({
           onClick={onUndoPicks}
           className={`rounded-sm p-1 transition-colors ${
             canUndoPicks
-              ? "cursor-pointer text-[#392d37] hover:bg-[#e0e4d5]"
-              : "cursor-not-allowed text-[#c5cabb]"
+              ? "cursor-pointer text-[#111111] hover:bg-[#e4e0d4]"
+              : "cursor-not-allowed text-[#d4cfc3]"
           }`}
         >
           <Undo2 className="size-3.5" />
@@ -443,20 +443,20 @@ export function Canvas2DPreview({
           onClick={onRedoPicks}
           className={`rounded-sm p-1 transition-colors ${
             canRedoPicks
-              ? "cursor-pointer text-[#392d37] hover:bg-[#e0e4d5]"
-              : "cursor-not-allowed text-[#c5cabb]"
+              ? "cursor-pointer text-[#111111] hover:bg-[#e4e0d4]"
+              : "cursor-not-allowed text-[#d4cfc3]"
           }`}
         >
           <Redo2 className="size-3.5" />
         </button>
-        <span className="mx-0.5 h-3 w-px bg-[#c5cabb]" />
+        <span className="mx-0.5 h-3 w-px bg-[#d4cfc3]" />
         <button
           type="button"
           onClick={onTogglePickMode}
           className={`cursor-pointer border-b py-0.5 transition-colors whitespace-nowrap ${
             pickMode
-              ? "border-[#392d37] font-medium text-[#392d37]"
-              : "border-transparent text-[#6f6870] hover:border-[#c5cabb] hover:text-[#392d37]"
+              ? "border-[#111111] font-medium text-[#111111]"
+              : "border-transparent text-[#6e6a62] hover:border-[#d4cfc3] hover:text-[#111111]"
           }`}
         >
           {pickMode ? "Done picking" : "+ Pick subject"}
@@ -468,7 +468,7 @@ export function Canvas2DPreview({
         onPointerDown={(e) => e.stopPropagation()}
         className="pointer-events-none absolute right-4 bottom-3 left-4 flex flex-wrap items-center justify-between gap-3"
       >
-        <div className="pointer-events-auto flex items-center gap-2.5 text-[11px] text-[#6f6870]">
+        <div className="pointer-events-auto flex items-center gap-2.5 text-[11px] text-[#6e6a62]">
           <span className="whitespace-nowrap">Overlay</span>
           <Slider
             className="w-20"
@@ -486,7 +486,7 @@ export function Canvas2DPreview({
           </span>
         </div>
 
-        <div className="pointer-events-auto flex items-center gap-0.5 text-[#392d37]">
+        <div className="pointer-events-auto flex items-center gap-0.5 text-[#111111]">
           <Button
             variant="ghost"
             size="icon-xs"
@@ -495,7 +495,7 @@ export function Canvas2DPreview({
           >
             <ZoomOut className="size-3.5" />
           </Button>
-          <span className="min-w-10 text-center font-mono text-[11px] text-[#6f6870]">
+          <span className="min-w-10 text-center font-mono text-[11px] text-[#6e6a62]">
             {Math.round(zoom * 100)}%
           </span>
           <Button

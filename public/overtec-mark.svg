@@ -1,9 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 320" role="img" aria-labelledby="overtec-mark-title">
-  <title id="overtec-mark-title">OVERTEC geometric mark</title>
-  <g fill="none" stroke="#392d37" stroke-width="4" stroke-linecap="square">
-    <path d="M46 16H210M128 16V170" />
-    <circle cx="128" cy="150" r="76" />
-    <path d="M33 84L128 226 223 84" />
-    <path d="M92 248H164M70 274H186M50 304H206" />
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-labelledby="overtec-mark-title">
+  <title id="overtec-mark-title">OVERTEC mark</title>
+  <rect width="200" height="200" fill="#111111"/>
+  <rect x="48" y="22" width="104" height="8" fill="#EFECE2"/>
+  <path d="M62 162a54 54 0 1 1 76 0" fill="none" stroke="#EFECE2" stroke-width="13" stroke-linecap="butt"/>
+  <path d="M60 68c12-18 68-18 80 0" fill="none" stroke="#F7B987" stroke-width="13" stroke-linecap="butt"/>
+  <path d="M54 98 100 180 146 98" fill="none" stroke="#EFECE2" stroke-width="13" stroke-linejoin="miter" stroke-linecap="butt"/>
 </svg>

@@ -163,7 +163,7 @@ export function Viewport3D({
     const floorGeom = new THREE.PlaneGeometry(1600, 1600);
     floorGeom.rotateX(-Math.PI / 2);
     const floorMat = new THREE.MeshStandardMaterial({
-      color: "#d8dccb",
+      color: "#ddd8cc",
       roughness: 0.96,
       metalness: 0.0,
     });
@@ -331,11 +331,11 @@ export function Viewport3D({
   };
 
   const isDark = BACKDROP_PRESETS[colors.backdrop].isDark;
-  const hudInk = isDark ? "text-[#edf1e2]" : "text-[#392d37]";
-  const hudMuted = isDark ? "text-[#b6afb5]" : "text-[#6f6870]";
+  const hudInk = isDark ? "text-[#efece2]" : "text-[#111111]";
+  const hudMuted = isDark ? "text-[#c9c3b6]" : "text-[#6e6a62]";
   const hudHover = isDark
     ? "hover:text-white"
-    : "hover:text-[#392d37]";
+    : "hover:text-[#111111]";
 
   return (
     <div className="relative h-full w-full overflow-hidden">

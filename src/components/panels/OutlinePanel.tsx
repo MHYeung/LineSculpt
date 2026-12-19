@@ -52,8 +52,8 @@ function ControlSlider({
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between text-xs">
-        <Label className="font-normal text-[#392d37]">{label}</Label>
-        <span className="font-mono text-[11px] text-[#6f6870]">
+        <Label className="font-normal text-[#111111]">{label}</Label>
+        <span className="font-mono text-[11px] text-[#6e6a62]">
           {value.toFixed(0)}%
         </span>
       </div>
@@ -122,10 +122,10 @@ export function OutlinePanel({
       {/* Source Image */}
       <div className="space-y-3">
         <div className="flex items-baseline justify-between">
-          <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#6f6870]">
+          <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#6e6a62]">
             Source Image
           </span>
-          <span className="max-w-44 truncate text-[11px] text-[#6f6870]">
+          <span className="max-w-44 truncate text-[11px] text-[#6e6a62]">
             {imageName}
           </span>
         </div>
@@ -134,14 +134,14 @@ export function OutlinePanel({
           onDragOver={(e) => e.preventDefault()}
           onDrop={handleDrop}
           onClick={() => fileInputRef.current?.click()}
-          className="group flex cursor-pointer items-center justify-center gap-2.5 rounded-md border border-dashed border-[#c5cabb] px-3 py-3.5 text-left transition-colors hover:border-[#392d37]"
+          className="group flex cursor-pointer items-center justify-center gap-2.5 rounded-md border border-dashed border-[#d4cfc3] px-3 py-3.5 text-left transition-colors hover:border-[#111111]"
         >
-          <ImagePlus className="size-4 shrink-0 text-[#6f6870] transition-colors group-hover:text-[#392d37]" />
+          <ImagePlus className="size-4 shrink-0 text-[#6e6a62] transition-colors group-hover:text-[#111111]" />
           <div className="min-w-0">
-            <p className="text-xs font-medium text-[#392d37]">
+            <p className="text-xs font-medium text-[#111111]">
               Drop image or browse
             </p>
-            <p className="text-[11px] text-[#6f6870]">
+            <p className="text-[11px] text-[#6e6a62]">
               PNG, JPG, WebP, SVG · local processing
             </p>
           </div>
@@ -160,7 +160,7 @@ export function OutlinePanel({
 
         {/* Sample Gallery */}
         <div className="space-y-1.5">
-          <span className="block text-[11px] text-[#6f6870]">Samples</span>
+          <span className="block text-[11px] text-[#6e6a62]">Samples</span>
           <div className="grid grid-cols-2 gap-x-3 gap-y-1">
             {SAMPLE_ARTWORKS.map((sample) => {
               const active = activeSampleId === sample.id;
@@ -171,8 +171,8 @@ export function OutlinePanel({
                   onClick={() => onSelectSample(sample.id)}
                   className={`cursor-pointer border-b py-1 text-left text-xs transition-colors ${
                     active
-                      ? "border-[#392d37] font-medium text-[#392d37]"
-                      : "border-transparent text-[#6f6870] hover:border-[#c5cabb] hover:text-[#392d37]"
+                      ? "border-[#111111] font-medium text-[#111111]"
+                      : "border-transparent text-[#6e6a62] hover:border-[#d4cfc3] hover:text-[#111111]"
                   }`}
                 >
                   {sample.name}
@@ -183,15 +183,15 @@ export function OutlinePanel({
         </div>
       </div>
 
-      <Separator className="bg-[#c5cabb]/75" />
+      <Separator className="bg-[#d4cfc3]/75" />
 
       {/* Simplified Preset + 2 Sliders */}
       <div className="space-y-4">
-        <span className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#6f6870]">
+        <span className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#6e6a62]">
           Polyline Style
         </span>
 
-        <div className="grid grid-cols-3 border-b border-[#c5cabb]">
+        <div className="grid grid-cols-3 border-b border-[#d4cfc3]">
           {(Object.keys(OUTLINE_PRESETS) as OutlinePreset[]).map((key) => {
             const p = OUTLINE_PRESETS[key];
             const active =
@@ -205,8 +205,8 @@ export function OutlinePanel({
                 onClick={() => applyPreset(key)}
                 className={`-mb-px cursor-pointer border-b-2 px-2 py-1.5 text-xs transition-colors ${
                   active
-                    ? "border-[#392d37] font-medium text-[#392d37]"
-                    : "border-transparent text-[#6f6870] hover:text-[#392d37]"
+                    ? "border-[#111111] font-medium text-[#111111]"
+                    : "border-transparent text-[#6e6a62] hover:text-[#111111]"
                 }`}
               >
                 {p.label}
@@ -234,12 +234,12 @@ export function OutlinePanel({
         />
       </div>
 
-      <Separator className="bg-[#c5cabb]/75" />
+      <Separator className="bg-[#d4cfc3]/75" />
 
       {/* Subject Focus & Connectivity */}
       <div className="space-y-4">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#6f6870]">
+          <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#6e6a62]">
             Subject Focus
           </span>
           <div className="flex items-center gap-2.5 text-[11px]">
@@ -248,8 +248,8 @@ export function OutlinePanel({
               onClick={onTogglePickMode}
               className={`cursor-pointer border-b transition-colors ${
                 pickMode
-                  ? "border-[#392d37] font-medium text-[#392d37]"
-                  : "border-transparent text-[#6f6870] hover:border-[#c5cabb] hover:text-[#392d37]"
+                  ? "border-[#111111] font-medium text-[#111111]"
+                  : "border-transparent text-[#6e6a62] hover:border-[#d4cfc3] hover:text-[#111111]"
               }`}
             >
               {pickMode ? "Done picking" : "+ Pick subject"}
@@ -258,7 +258,7 @@ export function OutlinePanel({
               <button
                 type="button"
                 onClick={onClearPicks}
-                className="cursor-pointer border-b border-[#c5cabb] text-[#392d37] transition-colors hover:border-[#392d37]"
+                className="cursor-pointer border-b border-[#d4cfc3] text-[#111111] transition-colors hover:border-[#111111]"
               >
                 Clear ({userPickCount})
               </button>
@@ -266,7 +266,7 @@ export function OutlinePanel({
           </div>
         </div>
 
-        <div className="grid grid-cols-3 border-b border-[#c5cabb]">
+        <div className="grid grid-cols-3 border-b border-[#d4cfc3]">
           {SUBJECT_MODES.map((m) => {
             const active = settings.subjectMode === m.value;
             return (
@@ -276,8 +276,8 @@ export function OutlinePanel({
                 onClick={() => onChange({ ...settings, subjectMode: m.value })}
                 className={`-mb-px cursor-pointer border-b-2 px-1.5 py-1.5 text-[11px] transition-colors ${
                   active
-                    ? "border-[#392d37] font-medium text-[#392d37]"
-                    : "border-transparent text-[#6f6870] hover:text-[#392d37]"
+                    ? "border-[#111111] font-medium text-[#111111]"
+                    : "border-transparent text-[#6e6a62] hover:text-[#111111]"
                 }`}
               >
                 {m.label}
@@ -286,7 +286,7 @@ export function OutlinePanel({
           })}
         </div>
 
-        <p className="text-[11px] leading-relaxed text-[#6f6870]">
+        <p className="text-[11px] leading-relaxed text-[#6e6a62]">
           {isSegmenting
             ? "Scanning for people, faces & pets..."
             : isPickingSubject
@@ -304,11 +304,11 @@ export function OutlinePanel({
           <div>
             <Label
               htmlFor="switch-connect-islands"
-              className="cursor-pointer text-xs font-normal text-[#392d37]"
+              className="cursor-pointer text-xs font-normal text-[#111111]"
             >
               Connect islands
             </Label>
-            <p className="text-[11px] text-[#6f6870]">
+            <p className="text-[11px] text-[#6e6a62]">
               {baseType === "flat-plate"
                 ? "Held by flat backing plate (bridges auto-apply in Upright Stand)"
                 : settings.connectIslands
@@ -330,7 +330,7 @@ export function OutlinePanel({
         <div className="flex items-center justify-between">
           <Label
             htmlFor="switch-invert"
-            className="cursor-pointer text-xs font-normal text-[#392d37]"
+            className="cursor-pointer text-xs font-normal text-[#111111]"
           >
             Invert light / dark
           </Label>

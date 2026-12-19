@@ -61,8 +61,8 @@ function ParamSlider({
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between text-xs">
-        <Label className="font-normal text-[#392d37]">{label}</Label>
-        <span className="font-mono text-[11px] text-[#6f6870]">
+        <Label className="font-normal text-[#111111]">{label}</Label>
+        <span className="font-mono text-[11px] text-[#6e6a62]">
           {step < 0.1 ? value.toFixed(2) : value.toFixed(1)} {unit}
         </span>
       </div>
@@ -114,7 +114,7 @@ function MmAdjust({
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2 text-xs">
-        <Label className="font-normal text-[#392d37]">{label}</Label>
+        <Label className="font-normal text-[#111111]">{label}</Label>
         <div className="relative w-[4.75rem] shrink-0">
           <Input
             aria-label={label}
@@ -136,9 +136,9 @@ function MmAdjust({
                 e.currentTarget.blur();
               }
             }}
-            className="h-7 rounded-md border-[#c5cabb] bg-[#e8ecdd] pr-6 text-right font-mono text-[11px] text-[#392d37]"
+            className="h-7 rounded-md border-[#d4cfc3] bg-[#e6e2d6] pr-6 text-right font-mono text-[11px] text-[#111111]"
           />
-          <span className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 font-mono text-[10px] text-[#6f6870]">
+          <span className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 font-mono text-[10px] text-[#6e6a62]">
             mm
           </span>
         </div>
@@ -225,11 +225,11 @@ export function GeometryBasePanel({
       {/* Unified Aspect-Locked Scale */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#6f6870]">
+          <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#6e6a62]">
             Scale
           </span>
-          <span className="flex items-center gap-1 font-mono text-[11px] text-[#392d37]">
-            <Lock className="size-3 text-[#6f6870]" />
+          <span className="flex items-center gap-1 font-mono text-[11px] text-[#111111]">
+            <Lock className="size-3 text-[#6e6a62]" />
             {dimensions.widthMm.toFixed(1)} × {dimensions.heightMm.toFixed(1)}{" "}
             mm
           </span>
@@ -283,15 +283,15 @@ export function GeometryBasePanel({
                   e.currentTarget.blur();
                 }
               }}
-              className="h-8 rounded-md border-[#c5cabb] bg-[#e8ecdd] pr-6 text-right font-mono text-xs text-[#392d37]"
+              className="h-8 rounded-md border-[#d4cfc3] bg-[#e6e2d6] pr-6 text-right font-mono text-xs text-[#111111]"
             />
-            <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 font-mono text-[11px] text-[#6f6870]">
+            <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 font-mono text-[11px] text-[#6e6a62]">
               %
             </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-3 text-[11px] text-[#6f6870]">
+        <div className="flex items-center gap-3 text-[11px] text-[#6e6a62]">
           <span>Presets</span>
           {[75, 100, 150, 200].map((pct) => (
             <button
@@ -303,8 +303,8 @@ export function GeometryBasePanel({
               }}
               className={`cursor-pointer border-b font-mono transition-colors ${
                 dimensions.scalePercent === pct
-                  ? "border-[#392d37] text-[#392d37]"
-                  : "border-transparent hover:border-[#392d37] hover:text-[#392d37]"
+                  ? "border-[#111111] text-[#111111]"
+                  : "border-transparent hover:border-[#111111] hover:text-[#111111]"
               }`}
             >
               {pct}%
@@ -312,17 +312,17 @@ export function GeometryBasePanel({
           ))}
         </div>
 
-        <p className="text-[11px] text-[#6f6870]">
+        <p className="text-[11px] text-[#6e6a62]">
           Artwork aspect stays locked to the image. Plate width and depth are
           set on their own and stay put when scale changes.
         </p>
       </div>
 
-      <Separator className="bg-[#c5cabb]/75" />
+      <Separator className="bg-[#d4cfc3]/75" />
 
       {/* Extrusion */}
       <div className="space-y-4">
-        <span className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#6f6870]">
+        <span className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#6e6a62]">
           Polyline Extrusion
         </span>
 
@@ -355,7 +355,7 @@ export function GeometryBasePanel({
         <div className="flex items-center justify-between pt-0.5">
           <Label
             htmlFor="switch-outer-frame"
-            className="cursor-pointer text-xs font-normal text-[#392d37]"
+            className="cursor-pointer text-xs font-normal text-[#111111]"
           >
             Outer border frame
           </Label>
@@ -369,15 +369,15 @@ export function GeometryBasePanel({
         </div>
       </div>
 
-      <Separator className="bg-[#c5cabb]/75" />
+      <Separator className="bg-[#d4cfc3]/75" />
 
       {/* Base & Stand Hardware */}
       <div className="space-y-4">
-        <span className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#6f6870]">
+        <span className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#6e6a62]">
           Base &amp; Stand
         </span>
 
-        <div className="grid grid-cols-2 border-b border-[#c5cabb]">
+        <div className="grid grid-cols-2 border-b border-[#d4cfc3]">
           {(
             [
               ["flat-plate", "Flat Plate"],
@@ -390,8 +390,8 @@ export function GeometryBasePanel({
               onClick={() => onBaseChange({ ...base, baseType: type })}
               className={`-mb-px cursor-pointer border-b-2 px-2 py-1.5 text-xs transition-colors ${
                 base.baseType === type
-                  ? "border-[#392d37] font-medium text-[#392d37]"
-                  : "border-transparent text-[#6f6870] hover:text-[#392d37]"
+                  ? "border-[#111111] font-medium text-[#111111]"
+                  : "border-transparent text-[#6e6a62] hover:text-[#111111]"
               }`}
             >
               {label}
@@ -402,7 +402,7 @@ export function GeometryBasePanel({
         {base.baseType === "flat-plate" ? (
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <Label className="text-xs font-normal text-[#6f6870]">
+              <Label className="text-xs font-normal text-[#6e6a62]">
                 Plate shape
               </Label>
               <Select
@@ -411,7 +411,7 @@ export function GeometryBasePanel({
                   if (v) onBaseChange({ ...base, plateShape: v as PlateShape });
                 }}
               >
-                <SelectTrigger className="w-full rounded-md border-[#c5cabb] bg-[#e8ecdd] text-xs text-[#392d37]">
+                <SelectTrigger className="w-full rounded-md border-[#d4cfc3] bg-[#e6e2d6] text-xs text-[#111111]">
                   <SelectValue>{PLATE_SHAPE_LABELS[base.plateShape]}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
@@ -484,7 +484,7 @@ export function GeometryBasePanel({
               <button
                 type="button"
                 onClick={onResetPlateSize}
-                className="cursor-pointer border-b border-transparent text-[11px] text-[#6f6870] hover:border-[#392d37] hover:text-[#392d37]"
+                className="cursor-pointer border-b border-transparent text-[11px] text-[#6e6a62] hover:border-[#111111] hover:text-[#111111]"
               >
                 Match artwork
               </button>
@@ -495,7 +495,7 @@ export function GeometryBasePanel({
                   Math.hypot(artWidthMm, artHeightMm)
                 : plateWidthMm + 0.5 < artWidthMm ||
                   plateDepthMm + 0.5 < artHeightMm) && (
-                <p className="text-[11px] text-[#392d37]">
+                <p className="text-[11px] text-[#111111]">
                   This plate is smaller than the artwork, so the polyline
                   extends past the edge.
                 </p>
@@ -515,7 +515,7 @@ export function GeometryBasePanel({
         ) : (
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <Label className="text-xs font-normal text-[#6f6870]">
+              <Label className="text-xs font-normal text-[#6e6a62]">
                 Attachment
               </Label>
               <Select
@@ -528,7 +528,7 @@ export function GeometryBasePanel({
                     });
                 }}
               >
-                <SelectTrigger className="w-full rounded-md border-[#c5cabb] bg-[#e8ecdd] text-xs text-[#392d37]">
+                <SelectTrigger className="w-full rounded-md border-[#d4cfc3] bg-[#e6e2d6] text-xs text-[#111111]">
                   <SelectValue>
                     {ATTACHMENT_LABELS[base.standingAttachment]}
                   </SelectValue>
@@ -580,7 +580,7 @@ export function GeometryBasePanel({
                 }
               />
             </div>
-            <p className="text-[11px] text-[#6f6870]">
+            <p className="text-[11px] text-[#6e6a62]">
               Pedestal footprint. A size smaller than the polyline is raised
               just enough for the artwork to seat.
             </p>
@@ -588,7 +588,7 @@ export function GeometryBasePanel({
               <button
                 type="button"
                 onClick={onResetStandSize}
-                className="cursor-pointer border-b border-transparent text-[11px] text-[#6f6870] hover:border-[#392d37] hover:text-[#392d37]"
+                className="cursor-pointer border-b border-transparent text-[11px] text-[#6e6a62] hover:border-[#111111] hover:text-[#111111]"
               >
                 Match artwork
               </button>
@@ -597,12 +597,12 @@ export function GeometryBasePanel({
             {base.standingAttachment === "slotted-separate" && (
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-[#392d37]">Snap-fit clearance</span>
-                  <span className="font-mono text-[11px] text-[#6f6870]">
+                  <span className="text-[#111111]">Snap-fit clearance</span>
+                  <span className="font-mono text-[11px] text-[#6e6a62]">
                     +{base.slotClearanceMm.toFixed(2)} mm
                   </span>
                 </div>
-                <div className="grid grid-cols-3 border-b border-[#c5cabb]">
+                <div className="grid grid-cols-3 border-b border-[#d4cfc3]">
                   {(Object.keys(SNAP_FIT_MODES) as SnapFitMode[]).map((mode) => {
                     const cfg = SNAP_FIT_MODES[mode];
                     const active = base.snapFitMode === mode;
@@ -619,8 +619,8 @@ export function GeometryBasePanel({
                         }
                         className={`-mb-px cursor-pointer border-b-2 px-1.5 py-1.5 text-[11px] transition-colors ${
                           active
-                            ? "border-[#392d37] font-medium text-[#392d37]"
-                            : "border-transparent text-[#6f6870] hover:text-[#392d37]"
+                            ? "border-[#111111] font-medium text-[#111111]"
+                            : "border-transparent text-[#6e6a62] hover:text-[#111111]"
                         }`}
                       >
                         {cfg.label}
@@ -628,7 +628,7 @@ export function GeometryBasePanel({
                     );
                   })}
                 </div>
-                <p className="text-[11px] text-[#6f6870]">
+                <p className="text-[11px] text-[#6e6a62]">
                   Hollow print with {base.slotDepthMm.toFixed(0)} mm rail &amp;
                   X-axis detent snap lock.
                 </p>
@@ -656,11 +656,11 @@ export function GeometryBasePanel({
             <div>
               <Label
                 htmlFor="switch-eva-pads"
-                className="cursor-pointer text-xs font-normal text-[#392d37]"
+                className="cursor-pointer text-xs font-normal text-[#111111]"
               >
                 EVA anti-slip pads
               </Label>
-              <p className="text-[11px] text-[#6f6870]">
+              <p className="text-[11px] text-[#6e6a62]">
                 4 × Ø{base.evaPadDiameterMm.toFixed(0)} mm ×{" "}
                 {base.evaPadDepthMm.toFixed(1)} mm underside pockets
               </p>
@@ -682,7 +682,7 @@ export function GeometryBasePanel({
           </div>
 
           {base.evaPadsEnabled && (
-            <div className="flex items-center gap-3 text-[11px] text-[#6f6870]">
+            <div className="flex items-center gap-3 text-[11px] text-[#6e6a62]">
               <span>Pad size</span>
               {[8, 10, 12].map((dia) => (
                 <button
@@ -693,8 +693,8 @@ export function GeometryBasePanel({
                   }
                   className={`cursor-pointer border-b font-mono transition-colors ${
                     base.evaPadDiameterMm === dia
-                      ? "border-[#392d37] text-[#392d37]"
-                      : "border-transparent hover:border-[#392d37] hover:text-[#392d37]"
+                      ? "border-[#111111] text-[#111111]"
+                      : "border-transparent hover:border-[#111111] hover:text-[#111111]"
                   }`}
                 >
                   Ø{dia} mm
@@ -709,7 +709,7 @@ export function GeometryBasePanel({
           <div className="flex items-center justify-between">
             <Label
               htmlFor="input-name-tag"
-              className="text-xs font-normal text-[#392d37]"
+              className="text-xs font-normal text-[#111111]"
             >
               Name tag
             </Label>
@@ -717,7 +717,7 @@ export function GeometryBasePanel({
               <button
                 type="button"
                 onClick={() => onBaseChange({ ...base, nameTagText: "" })}
-                className="cursor-pointer border-b border-transparent text-[11px] text-[#6f6870] hover:border-[#392d37] hover:text-[#392d37]"
+                className="cursor-pointer border-b border-transparent text-[11px] text-[#6e6a62] hover:border-[#111111] hover:text-[#111111]"
               >
                 Clear
               </button>
@@ -732,9 +732,9 @@ export function GeometryBasePanel({
             onChange={(e) =>
               onBaseChange({ ...base, nameTagText: e.target.value })
             }
-            className="h-8 rounded-md border-[#c5cabb] bg-[#e8ecdd] text-xs text-[#392d37] placeholder:text-[#6f6870]/65"
+            className="h-8 rounded-md border-[#d4cfc3] bg-[#e6e2d6] text-xs text-[#111111] placeholder:text-[#6e6a62]/65"
           />
-          <p className="text-[11px] text-[#6f6870]">
+          <p className="text-[11px] text-[#6e6a62]">
             Raised 1.0 mm embossed 3D text on front base ledge.
           </p>
         </div>

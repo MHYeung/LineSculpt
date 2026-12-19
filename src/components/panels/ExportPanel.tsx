@@ -58,41 +58,41 @@ export function ExportPanel({
     <div className="space-y-6">
       {/* Minimalist Spec Sheet */}
       <div className="space-y-2.5">
-        <span className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#6f6870]">
+        <span className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#6e6a62]">
           Specification
         </span>
 
         {stats ? (
-          <dl className="divide-y divide-[#c5cabb]/65 text-xs">
+          <dl className="divide-y divide-[#d4cfc3]/65 text-xs">
             <div className="flex items-center justify-between py-2">
-              <dt className="text-[#6f6870]">Bounding box</dt>
-              <dd className="font-mono text-[#392d37]">
+              <dt className="text-[#6e6a62]">Bounding box</dt>
+              <dd className="font-mono text-[#111111]">
                 {stats.boundingBoxMm.x.toFixed(1)} ×{" "}
                 {stats.boundingBoxMm.y.toFixed(1)} ×{" "}
                 {stats.boundingBoxMm.z.toFixed(1)} mm
               </dd>
             </div>
             <div className="flex items-center justify-between py-2">
-              <dt className="text-[#6f6870]">Triangles</dt>
-              <dd className="font-mono text-[#392d37]">
+              <dt className="text-[#6e6a62]">Triangles</dt>
+              <dd className="font-mono text-[#111111]">
                 {stats.totalTriangles.toLocaleString()}
               </dd>
             </div>
             <div className="flex items-center justify-between py-2">
-              <dt className="text-[#6f6870]">Volume</dt>
-              <dd className="font-mono text-[#392d37]">
+              <dt className="text-[#6e6a62]">Volume</dt>
+              <dd className="font-mono text-[#111111]">
                 {stats.totalVolumeCm3.toFixed(1)} cm³
               </dd>
             </div>
             <div className="flex items-center justify-between py-2">
-              <dt className="text-[#6f6870]">Estimated PLA</dt>
-              <dd className="font-mono text-[#392d37]">
+              <dt className="text-[#6e6a62]">Estimated PLA</dt>
+              <dd className="font-mono text-[#111111]">
                 ~{stats.estimatedWeightG.toFixed(1)} g
               </dd>
             </div>
           </dl>
         ) : (
-          <p className="text-xs text-[#6f6870]">
+          <p className="text-xs text-[#6e6a62]">
             Upload an image or pick a sample to inspect geometry.
           </p>
         )}
@@ -100,8 +100,8 @@ export function ExportPanel({
         {/* Parts list — clean flat rows */}
         {stats && Object.values(stats.parts).length > 0 && (
           <div className="space-y-1.5 pt-2">
-            <span className="block text-[11px] text-[#6f6870]">Parts</span>
-            <ul className="divide-y divide-[#c5cabb]/50 text-xs">
+            <span className="block text-[11px] text-[#6e6a62]">Parts</span>
+            <ul className="divide-y divide-[#d4cfc3]/50 text-xs">
               {Object.values(stats.parts).map(
                 (part) =>
                   part && (
@@ -109,16 +109,16 @@ export function ExportPanel({
                       key={part.key}
                       className="flex items-center justify-between py-1.5"
                     >
-                      <span className="flex items-center gap-2 text-[#392d37]">
+                      <span className="flex items-center gap-2 text-[#111111]">
                         <span
-                          className="size-2.5 rounded-full border border-[#392d37]/25"
+                          className="size-2.5 rounded-full border border-[#111111]/25"
                           style={{
                             backgroundColor: getSwatch(part.key, colors),
                           }}
                         />
                         {part.label}
                       </span>
-                      <span className="font-mono text-[11px] text-[#6f6870]">
+                      <span className="font-mono text-[11px] text-[#6e6a62]">
                         {part.triangleCount.toLocaleString()} tris ·{" "}
                         {part.volumeCm3.toFixed(1)} cm³
                       </span>
@@ -132,12 +132,12 @@ export function ExportPanel({
 
       {/* Minimalist Print Notes (no colored alert boxes) */}
       {stats && stats.warnings.length > 0 && (
-        <div className="space-y-1.5 border-l-2 border-[#c5cabb] pl-3">
+        <div className="space-y-1.5 border-l-2 border-[#d4cfc3] pl-3">
           {stats.warnings.map((w) => (
             <p
               key={w.code}
               className={`text-xs leading-relaxed ${
-                w.level === "warning" ? "text-[#945b17]" : "text-[#6f6870]"
+                w.level === "warning" ? "text-[#945b17]" : "text-[#6e6a62]"
               }`}
             >
               {w.message}
@@ -146,21 +146,21 @@ export function ExportPanel({
         </div>
       )}
 
-      <Separator className="bg-[#c5cabb]/75" />
+      <Separator className="bg-[#d4cfc3]/75" />
 
       {/* Export Controls */}
       <div className="space-y-3">
-        <span className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#6f6870]">
+        <span className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#6e6a62]">
           Export Files
         </span>
 
         {showLayFlatToggle && (
           <div className="flex items-center justify-between gap-3 py-1">
             <div>
-              <div className="text-xs font-medium text-[#392d37]">
+              <div className="text-xs font-medium text-[#111111]">
                 Lay flat on print bed
               </div>
-              <div className="text-[11px] text-[#6f6870]">
+              <div className="text-[11px] text-[#6e6a62]">
                 Places upright art beside the slotted stand for support-free
                 printing
               </div>
@@ -173,7 +173,7 @@ export function ExportPanel({
         )}
 
         <Button
-          className="w-full justify-between bg-[#392d37] text-[#edf1e2] hover:bg-[#51414d]"
+          className="w-full justify-between bg-[#111111] text-[#efece2] hover:bg-[#2c2c2c]"
           size="lg"
           disabled={!hasModel}
           onClick={onExport3mf}
@@ -188,7 +188,7 @@ export function ExportPanel({
         <div className="space-y-2">
           <Button
             variant="outline"
-            className="w-full justify-between border-[#c5cabb] bg-[#e8ecdd] text-[#392d37] hover:bg-[#e0e4d5]"
+            className="w-full justify-between border-[#d4cfc3] bg-[#e6e2d6] text-[#111111] hover:bg-[#e4e0d4]"
             disabled={!hasModel}
             onClick={onExportStl}
           >
@@ -196,12 +196,12 @@ export function ExportPanel({
               <Download className="size-4" />
               Combined Binary STL
             </span>
-            <span className="font-mono text-[11px] text-[#6f6870]">.stl</span>
+            <span className="font-mono text-[11px] text-[#6e6a62]">.stl</span>
           </Button>
 
           <Button
             variant="outline"
-            className="w-full justify-between border-[#c5cabb] bg-transparent text-[#392d37] hover:bg-[#e8ecdd]"
+            className="w-full justify-between border-[#d4cfc3] bg-transparent text-[#111111] hover:bg-[#e6e2d6]"
             disabled={!hasModel}
             onClick={onExportSplitZip}
           >
@@ -209,12 +209,12 @@ export function ExportPanel({
               <FolderArchive className="size-4" />
               Split Part STLs
             </span>
-            <span className="font-mono text-[11px] text-[#6f6870]">.zip</span>
+            <span className="font-mono text-[11px] text-[#6e6a62]">.zip</span>
           </Button>
 
           <Button
             variant="outline"
-            className="w-full justify-between border-[#c5cabb] bg-transparent text-[#392d37] hover:bg-[#e8ecdd]"
+            className="w-full justify-between border-[#d4cfc3] bg-transparent text-[#111111] hover:bg-[#e6e2d6]"
             disabled={!hasModel}
             onClick={onExportSvg}
           >
@@ -222,11 +222,11 @@ export function ExportPanel({
               <FileCode2 className="size-4" />
               2D Vector Polylines
             </span>
-            <span className="font-mono text-[11px] text-[#6f6870]">.svg</span>
+            <span className="font-mono text-[11px] text-[#6e6a62]">.svg</span>
           </Button>
         </div>
 
-        <p className="text-[11px] leading-relaxed text-[#6f6870]">
+        <p className="text-[11px] leading-relaxed text-[#6e6a62]">
           Millimeter scale (Z-up) compatible with Bambu Studio, OrcaSlicer,
           PrusaSlicer, and Cura.
         </p>

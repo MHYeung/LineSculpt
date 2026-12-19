@@ -1,25 +1,37 @@
 import React from "react";
 
-export function OvertecMark({ className = "h-7 w-6" }: { className?: string }) {
+export function OvertecMark({ className = "h-8 w-8" }: { className?: string }) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 256 320"
+      viewBox="0 0 200 200"
       role="img"
       aria-label="OVERTEC"
       className={className}
     >
-      <g
+      <rect x="48" y="22" width="104" height="8" fill="#EFECE2" />
+      <path
+        d="M62 162a54 54 0 1 1 76 0"
         fill="none"
-        stroke="currentColor"
-        strokeWidth="6"
-        strokeLinecap="square"
-      >
-        <path d="M46 16H210M128 16V170" />
-        <circle cx="128" cy="150" r="76" />
-        <path d="M33 84L128 226 223 84" />
-        <path d="M92 248H164M70 274H186M50 304H206" />
-      </g>
+        stroke="#EFECE2"
+        strokeWidth="13"
+        strokeLinecap="butt"
+      />
+      <path
+        d="M60 68c12-18 68-18 80 0"
+        fill="none"
+        stroke="#F7B987"
+        strokeWidth="13"
+        strokeLinecap="butt"
+      />
+      <path
+        d="M54 98 100 180 146 98"
+        fill="none"
+        stroke="#EFECE2"
+        strokeWidth="13"
+        strokeLinejoin="miter"
+        strokeLinecap="butt"
+      />
     </svg>
   );
 }

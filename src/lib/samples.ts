@@ -55,7 +55,7 @@ export const SAMPLE_ARTWORKS: SampleArtwork[] = [
       <path d="M 208 146 Q 216 140 224 146" fill="none" stroke="#2b2229" stroke-width="4" stroke-linecap="round"/>
       <path d="M 200 148 L 198 168 L 205 170" fill="none" stroke="#7d5c4f" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
       <path d="M 186 186 Q 200 194 214 186" fill="none" stroke="#6f4343" stroke-width="4" stroke-linecap="round"/>
-      <path d="M 156 266 L 200 318 L 244 266" fill="none" stroke="#edf1e2" stroke-width="6" stroke-linejoin="round"/>
+      <path d="M 156 266 L 200 318 L 244 266" fill="none" stroke="#efece2" stroke-width="6" stroke-linejoin="round"/>
     </svg>`,
   },
   {

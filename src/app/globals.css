@@ -7,9 +7,9 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans), "Segoe UI", system-ui, sans-serif;
+  --font-sans: var(--font-montserrat), "Segoe UI", system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
-  --font-heading: var(--font-geist-sans), "Segoe UI", system-ui, sans-serif;
+  --font-heading: var(--font-montserrat), "Segoe UI", system-ui, sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -45,20 +45,21 @@
   color-scheme: light;
 
   /* Authentic OVERTEC Design Tokens */
-  --brand-ink: #392d37;
-  --ink-2: #51414d;
-  --brand-paper: #edf1e2;
-  --brand-soft: #e8ecdd;
-  --canvas: #e0e4d5;
-  --surface-1: #e7ebda;
-  --surface-2: #d8dccb;
-  --fan-ink: #2a2228;
-  --overtec-muted: #6f6870;
-  --overtec-border: #c5cabb;
+  --brand-ink: #111111;
+  --ink-2: #2c2c2c;
+  --brand-paper: #efece2;
+  --brand-soft: #e6e2d6;
+  --brand-accent: #f7b987;
+  --canvas: #e4e0d4;
+  --surface-1: #ebe6da;
+  --surface-2: #ddd8cc;
+  --fan-ink: #111111;
+  --overtec-muted: #6e6a62;
+  --overtec-border: #d4cfc3;
   --overtec-green: #26734d;
   --overtec-warning: #945b17;
   --overtec-danger: #a33c46;
-  --overtec-shadow: 0 10px 28px rgba(57, 45, 55, 0.08);
+  --overtec-shadow: 0 10px 28px rgba(17, 17, 17, 0.08);
 
   /* Semantic tokens mapped directly to OVERTEC */
   --background: var(--canvas);
@@ -73,12 +74,12 @@
   --secondary-foreground: var(--brand-ink);
   --muted: var(--surface-2);
   --muted-foreground: var(--overtec-muted);
-  --accent: var(--surface-1);
+  --accent: var(--brand-accent);
   --accent-foreground: var(--brand-ink);
   --destructive: var(--overtec-danger);
   --border: var(--overtec-border);
   --input: var(--overtec-border);
-  --ring: var(--brand-ink);
+  --ring: var(--brand-accent);
   --radius: 0.5rem;
   --sidebar: var(--brand-paper);
   --sidebar-foreground: var(--brand-ink);
@@ -91,8 +92,8 @@
 }
 
 ::selection {
-  background: var(--brand-ink);
-  color: var(--brand-paper);
+  background: var(--brand-accent);
+  color: var(--brand-ink);
 }
 
 @layer base {
@@ -101,7 +102,7 @@
   }
   body {
     background:
-      radial-gradient(120% 70% at 0% -10%, #f4f7ea 0%, transparent 52%),
+      radial-gradient(120% 70% at 0% -10%, #f6f3eb 0%, transparent 52%),
       var(--canvas);
     color: var(--brand-ink);
     font-feature-settings: "tnum" on;

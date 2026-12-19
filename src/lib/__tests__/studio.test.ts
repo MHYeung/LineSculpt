@@ -706,8 +706,8 @@ describe("3D Print Exporters (STL, 3MF, SVG)", () => {
 
     const colors = {
       ...DEFAULT_COLOR_SETTINGS,
-      artworkColor: "#392d37",
-      baseColor: "#edf1e2",
+      artworkColor: "#111111",
+      baseColor: "#efece2",
     };
     const threeMfBytes = exportThreeMf({
       parts: model.parts,
@@ -719,10 +719,10 @@ describe("3D Print Exporters (STL, 3MF, SVG)", () => {
     const threeMfEntries = unzipSync(threeMfBytes);
     const modelXml = strFromU8(threeMfEntries["3D/3dmodel.model"]);
     expect(modelXml).toContain('unit="millimeter"');
-    expect(modelXml).toContain("#392D37FF");
-    expect(modelXml).toContain("#EDF1E2FF");
+    expect(modelXml).toContain("#111111FF");
+    expect(modelXml).toContain("#EFECE2FF");
 
-    const svg = exportPolylinesToSvg(polylines, dims, "#392d37");
+    const svg = exportPolylinesToSvg(polylines, dims, "#111111");
     expect(svg).toContain('width="126.00mm"');
     expect(svg).toContain("<svg");
 

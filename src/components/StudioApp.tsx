@@ -618,17 +618,17 @@ export function StudioApp() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#e0e4d5] text-[#392d37] lg:h-screen lg:overflow-hidden">
+    <div className="flex min-h-screen flex-col bg-[#e4e0d4] text-[#111111] lg:h-screen lg:overflow-hidden">
       {/* Minimal OVERTEC Header */}
-      <header className="flex h-13 shrink-0 items-center justify-between gap-4 border-b border-[#c5cabb] bg-[#edf1e2] px-5">
+      <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-[#f7b987] bg-[#111111] px-5 text-[#efece2]">
         <div className="flex items-center gap-3 min-w-0">
-          <OvertecMark className="h-6 w-5 shrink-0 text-[#392d37]" />
+          <OvertecMark className="h-9 w-9 shrink-0" />
           <div className="flex items-baseline gap-2 min-w-0">
-            <span className="text-xs font-semibold tracking-[0.14em] text-[#392d37]">
+            <span className="text-xs font-semibold tracking-[0.28em] text-[#efece2]">
               OVERTEC
             </span>
-            <span className="text-[#c5cabb]">/</span>
-            <h1 className="truncate text-sm font-medium tracking-tight text-[#51414d]">
+            <span className="text-[#f7b987]">/</span>
+            <h1 className="truncate text-sm font-medium tracking-tight text-[#efece2]/80">
               Polyline Studio
             </h1>
           </div>
@@ -649,8 +649,8 @@ export function StudioApp() {
               onClick={() => setViewMode(mode)}
               className={`cursor-pointer border-b-2 py-1 text-xs transition-colors ${
                 viewMode === mode
-                  ? "border-[#392d37] font-medium text-[#392d37]"
-                  : "border-transparent text-[#6f6870] hover:text-[#392d37]"
+                  ? "border-[#f7b987] font-medium text-[#efece2]"
+                  : "border-transparent text-[#efece2]/55 hover:text-[#efece2]"
               }`}
             >
               {label}
@@ -663,7 +663,7 @@ export function StudioApp() {
           <Button
             variant="ghost"
             size="sm"
-            className="text-[#392d37] hover:bg-[#e0e4d5]"
+            className="text-[#efece2] hover:bg-[#efece2]/10 hover:text-[#efece2]"
             onClick={() => headerFileInputRef.current?.click()}
           >
             <ImagePlus className="size-3.5" />
@@ -682,7 +682,7 @@ export function StudioApp() {
           />
           <Button
             size="sm"
-            className="bg-[#392d37] text-[#edf1e2] hover:bg-[#51414d]"
+            className="bg-[#f7b987] text-[#111111] hover:bg-[#f3c9a4]"
             disabled={!builtModel}
             onClick={handleExport3mf}
           >
@@ -695,13 +695,13 @@ export function StudioApp() {
       {/* Main Workspace */}
       <div className="flex flex-1 flex-col overflow-hidden lg:flex-row">
         {/* Left Minimal Paper Inspector */}
-        <aside className="flex w-full shrink-0 flex-col border-b border-[#c5cabb] bg-[#edf1e2] lg:h-full lg:w-[360px] lg:border-r lg:border-b-0">
+        <aside className="flex w-full shrink-0 flex-col border-b border-[#d4cfc3] bg-[#efece2] lg:h-full lg:w-[360px] lg:border-r lg:border-b-0">
           <Tabs
             value={activeTab}
             onValueChange={setActiveTab}
             className="flex h-full flex-col gap-0"
           >
-            <div className="border-b border-[#c5cabb] px-4 pt-1">
+            <div className="border-b border-[#d4cfc3] px-4 pt-1">
               <TabsList
                 variant="line"
                 className="grid h-10 w-full grid-cols-4 gap-0 p-0"
@@ -789,9 +789,9 @@ export function StudioApp() {
         </aside>
 
         {/* Main 2D / 3D Canvas Stage */}
-        <main className="relative flex flex-1 flex-col overflow-hidden bg-[#e0e4d5]">
+        <main className="relative flex flex-1 flex-col overflow-hidden bg-[#e4e0d4]">
           {polylineSet && polylineSet.pathCount === 0 && !isExtracting && (
-            <div className="pointer-events-none absolute top-11 left-1/2 z-20 -translate-x-1/2 border-b border-[#945b17] bg-[#edf1e2]/90 px-3 py-1 text-xs text-[#945b17] backdrop-blur-sm">
+            <div className="pointer-events-none absolute top-11 left-1/2 z-20 -translate-x-1/2 border-b border-[#945b17] bg-[#efece2]/90 px-3 py-1 text-xs text-[#945b17] backdrop-blur-sm">
               No polylines detected — increase Detail or toggle Invert.
             </div>
           )}
@@ -799,10 +799,10 @@ export function StudioApp() {
           <div className="grid h-full min-h-[460px] flex-1 grid-cols-1 lg:min-h-0 lg:grid-cols-2">
             {(viewMode === "2d" || viewMode === "split") && (
               <section
-                className={`relative min-h-[320px] border-b border-[#c5cabb] lg:min-h-0 lg:border-b-0 ${
+                className={`relative min-h-[320px] border-b border-[#d4cfc3] lg:min-h-0 lg:border-b-0 ${
                   viewMode === "2d"
                     ? "lg:col-span-2"
-                    : "lg:border-r lg:border-[#c5cabb]"
+                    : "lg:border-r lg:border-[#d4cfc3]"
                 }`}
               >
                 <Canvas2DPreview
@@ -843,16 +843,16 @@ export function StudioApp() {
           </div>
 
           {/* Minimal status footer */}
-          <footer className="flex h-8 shrink-0 items-center justify-between border-t border-[#c5cabb] bg-[#edf1e2] px-5 text-[11px] text-[#6f6870]">
+          <footer className="flex h-8 shrink-0 items-center justify-between border-t border-[#d4cfc3] bg-[#efece2] px-5 text-[11px] text-[#6e6a62]">
             <div className="flex items-center gap-2.5 truncate">
-              <span className="font-medium text-[#392d37]">
+              <span className="font-medium text-[#111111]">
                 {base.baseType === "flat-plate"
                   ? `Flat plate · ${base.plateShape.replace("-", " ")}`
                   : base.standingAttachment === "slotted-separate"
                     ? "Standing · slotted stand"
                     : "Standing · fused pedestal"}
               </span>
-              <span className="hidden sm:inline text-[#c5cabb]">|</span>
+              <span className="hidden sm:inline text-[#d4cfc3]">|</span>
               <span className="hidden sm:inline font-mono">
                 {dimensions.scalePercent}% · {dimensions.widthMm.toFixed(1)} ×{" "}
                 {dimensions.heightMm.toFixed(1)} mm · stroke{" "}
